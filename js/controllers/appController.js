@@ -31,6 +31,10 @@ class AppController {
       ? new window.VisaoExecutivaComponent(this)
       : null;
 
+    this.atualizacaoMassaComponent = typeof AtualizacaoMassaComponent !== 'undefined'
+      ? new AtualizacaoMassaComponent(this)
+      : null;
+
     this.visaoAtiva = 'executivo';
     this.filtroApenasForaDoPrazo = false;
 
@@ -1007,6 +1011,11 @@ class AppController {
   baixarApresentacaoVisaoExecutiva() {
     if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.baixarApresentacao();
   }
+
+  abrirModalAtualizacaoMassa() {
+    if (this.atualizacaoMassaComponent) this.atualizacaoMassaComponent.abrirModal();
+  }
+
 }
 
 window.AppController = AppController;
