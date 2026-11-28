@@ -486,19 +486,33 @@
         
         <div class="p-3 sm:p-3.5 border-b border-slate-200/80 bg-slate-50/60 flex flex-col gap-2.5">
           
-          <!-- Linha Superior: Busca e Botões de Ação -->
+          <!-- Linha Superior: Busca compacta + Botão Modal Filtros + Botões de Ação -->
           <div class="flex flex-wrap items-center justify-between gap-2.5">
             
-            <div class="relative flex-1 min-w-[220px] max-w-md">
-              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-              <input 
-                type="text" 
-                id="filtroBusca" 
-                oninput="app.aplicarFiltrosComDebounce()"
-                placeholder="Buscar por ID, título, responsável, dev..." 
-                class="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition shadow-2xs"
-                aria-label="Campo de busca de atividades"
+            <div class="flex items-center gap-2 flex-1 min-w-[240px] max-w-md">
+              <div class="relative flex-1">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input 
+                  type="text" 
+                  id="filtroBusca" 
+                  oninput="app.aplicarFiltrosComDebounce()"
+                  placeholder="Buscar por ID, título, responsável, dev..." 
+                  class="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition shadow-2xs"
+                  aria-label="Campo de busca de atividades"
+                >
+              </div>
+
+              <button 
+                type="button"
+                id="btnAbrirModalFiltros"
+                onclick="if(app.tabelaComponent) app.tabelaComponent.abrirModalFiltros()"
+                class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-xs font-semibold transition shadow-2xs flex items-center gap-1.5 active:scale-95 shrink-0 cursor-pointer"
+                title="Abrir opções de filtros"
               >
+                <i class="fa-solid fa-sliders text-slate-500 text-[11px]"></i>
+                <span>Filtros</span>
+                <span id="badgeQtdFiltrosTabela" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-mono font-bold inline-flex items-center justify-center">0</span>
+              </button>
             </div>
             
             <div class="flex items-center flex-wrap gap-2 shrink-0">
@@ -543,143 +557,24 @@
             </div>
           </div>
 
-          <!-- Barra de Filtros Dedicada (Responsiva na mesma linha) -->
-          <div class="flex items-center gap-2 pt-2 border-t border-slate-200/50 flex-wrap">
-            <div class="flex items-center gap-1.5 text-slate-400 text-[11px] font-medium mr-1 select-none shrink-0">
+          <!-- Faixa Dinâmica: Chips de Filtros Ativos (só aparece quando há filtros aplicados) -->
+          <div id="barraChipsFiltrosAtivos" class="hidden items-center gap-1.5 pt-2 border-t border-slate-200/60 flex-wrap">
+            <span class="text-[11px] font-medium text-slate-400 flex items-center gap-1 mr-1 select-none shrink-0">
               <i class="fa-solid fa-filter text-[10px]"></i>
-              <span>Filtros:</span>
+              <span>Ativos:</span>
+            </span>
+            <div id="containerChipsFiltrosAtivos" class="flex items-center flex-wrap gap-1.5">
             </div>
-
-            <!-- Filtro Pai: Cadeia de Valor -->
-            <select 
-              id="filtroMacroCadeiaValor" 
-              onchange="app.aplicarFiltros(true)"
-              class="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none text-slate-700 cursor-pointer shadow-2xs transition hover:border-slate-300 font-medium"
-              aria-label="Filtrar por Cadeia de Valor"
+            <button 
+              type="button"
+              onclick="app.limparFiltros()"
+              id="btnLimparFiltros"
+              class="ml-auto text-[11px] font-medium text-slate-500 hover:text-rose-600 px-2 py-0.5 rounded-md hover:bg-rose-50 transition inline-flex items-center gap-1 shrink-0 cursor-pointer"
+              title="Limpar todos os filtros"
             >
-              <option value="">Todas Cadeias de Valor</option>
-            </select>
-
-            <select 
-              id="filtroCadeiaValor" 
-              onchange="app.aplicarFiltros(true)"
-              class="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none text-slate-700 cursor-pointer shadow-2xs transition hover:border-slate-300"
-              aria-label="Filtrar por Projetos e Frentes"
-            >
-              <option value="">Todos Projetos / Frentes</option>
-            </select>
-
-            <select 
-              id="filtroEquipe" 
-              onchange="app.aplicarFiltros(true)"
-              class="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none text-slate-700 cursor-pointer shadow-2xs transition hover:border-slate-300"
-              aria-label="Filtrar por Equipe"
-            >
-              <option value="">Todas as Equipes</option>
-            </select>
-
-            <select 
-              id="filtroPrioridade" 
-              onchange="app.aplicarFiltros(true)"
-              class="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none text-slate-700 cursor-pointer shadow-2xs transition hover:border-slate-300"
-              aria-label="Filtrar por Prioridade"
-            >
-              <option value="">Todas Prioridades</option>
-              <option value="P0_P1">P0 e P1 (Críticas)</option>
-              <option value="P0 - Crítica">P0 - Crítica</option>
-              <option value="P1 - Alta">P1 - Alta</option>
-              <option value="P2 - Média">P2 - Média</option>
-              <option value="P3 - Baixa">P3 - Baixa</option>
-            </select>
-
-            <input type="hidden" id="filtroStatus" value="">
-            <div class="relative shrink-0">
-              <button 
-                id="btnToggleStatusTabelaDropdown"
-                type="button"
-                onclick="app.toggleStatusTabelaDropdown(event)"
-                class="flex items-center bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs gap-1.5 shadow-2xs hover:border-slate-300 transition active:scale-95 text-slate-700 shrink-0 font-medium"
-                title="Selecione um ou mais status para filtrar"
-              >
-                <i class="fa-solid fa-layer-group text-slate-400 text-[10px]"></i>
-                <span class="text-slate-500 text-[11px]">Status:</span>
-                <span id="lblStatusTabelaSelecionado" class="font-semibold text-slate-800 max-w-[90px] truncate inline-block align-bottom">Todos</span>
-                <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 ml-0.5"></i>
-              </button>
-
-              <div 
-                id="dropdownStatusTabela" 
-                class="hidden absolute right-0 sm:left-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-slate-200 p-2.5 z-40 space-y-2 animate-modal"
-              >
-                <div class="flex items-center justify-between pb-1.5 border-b border-slate-100 text-[11px]">
-                  <span class="font-semibold text-slate-700">Filtrar Status</span>
-                  <div class="flex items-center gap-1.5">
-                    <button 
-                      type="button" 
-                      onclick="app.selecionarTodosStatusTabela(true)" 
-                      class="text-emerald-700 hover:underline font-medium text-[10px]"
-                    >
-                      Todos
-                    </button>
-                    <span class="text-slate-300">•</span>
-                    <button 
-                      type="button" 
-                      onclick="app.selecionarTodosStatusTabela(false)" 
-                      class="text-slate-500 hover:underline font-medium text-[10px]"
-                    >
-                      Limpar
-                    </button>
-                  </div>
-                </div>
-
-                <div id="listaCheckboxesStatusTabela" class="space-y-1 text-xs max-h-48 overflow-y-auto pr-1">
-                </div>
-
-                <div class="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1.5">
-                  <span class="text-[10px] text-slate-400 font-mono" id="lblQtdStatusTabela">Todos ativos</span>
-                  <button 
-                    type="button" 
-                    onclick="app.fecharStatusTabelaDropdown()" 
-                    class="px-2.5 py-1 bg-slate-900 text-white rounded-md text-[10px] font-semibold hover:bg-slate-800 active:scale-95 transition"
-                  >
-                    Aplicar
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Filtro por Período (Agora dentro da barra flex-wrap, alinhado ao lado de Status) -->
-            <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2.5 py-1 shadow-2xs shrink-0">
-              <i class="fa-regular fa-calendar text-slate-400 text-[11px]"></i>
-              <span class="text-slate-500 text-[11px] font-medium hidden xl:inline">Período:</span>
-              
-              <input 
-                type="date" 
-                id="filtroDataInicioTabela" 
-                onchange="app.aplicarFiltros(true)" 
-                class="bg-transparent border-0 text-slate-700 text-xs font-mono outline-none cursor-pointer"
-                title="Data de Início do Período"
-                aria-label="Filtrar por Data de Início"
-              >
-              <span class="text-slate-400 text-[10px]">até</span>
-              <input 
-                type="date" 
-                id="filtroDataFimTabela" 
-                onchange="app.aplicarFiltros(true)" 
-                class="bg-transparent border-0 text-slate-700 text-xs font-mono outline-none cursor-pointer"
-                title="Data de Fim do Período"
-                aria-label="Filtrar por Data de Fim"
-              >
-              <button 
-                type="button" 
-                id="btnLimparDatasTabela" 
-                onclick="if(app.tabelaComponent) app.tabelaComponent.limparFiltroDatas()" 
-                class="hidden text-slate-400 hover:text-rose-600 transition p-0.5" 
-                title="Limpar período"
-              >
-                <i class="fa-solid fa-xmark text-[11px]"></i>
-              </button>
-            </div>
+              <i class="fa-solid fa-filter-circle-xmark text-[11px]"></i>
+              <span>Limpar tudo</span>
+            </button>
           </div>
 
         </div>
@@ -698,7 +593,11 @@
                   <div class="resizer"></div>
                 </th>
                 <th scope="col" class="resizable py-2.5 px-2 whitespace-nowrap" style="width: 140px;">
-                  Frentes
+                  Projetos
+                  <div class="resizer"></div>
+                </th>
+                <th scope="col" class="resizable py-2.5 px-2 whitespace-nowrap" style="width: 130px;">
+                  Área
                   <div class="resizer"></div>
                 </th>
                 <th scope="col" class="resizable py-2.5 px-2 whitespace-nowrap" style="width: 130px;">
@@ -1027,6 +926,191 @@
     </div>
   </main>
 
+  <!-- ================= MODAL: FILTROS DA TABELA DE ATIVIDADES ================= -->
+  <div 
+    id="modalFiltrosTabela" 
+    onclick="if(event.target === this && app.tabelaComponent) app.tabelaComponent.fecharModalFiltros()" 
+    class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center hidden p-4" 
+    role="dialog" 
+    aria-modal="true" 
+    aria-labelledby="tituloModalFiltrosTabela"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh] animate-modal">
+      
+      <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs shadow-2xs">
+            <i class="fa-solid fa-filter"></i>
+          </div>
+          <div>
+            <h3 id="tituloModalFiltrosTabela" class="font-semibold text-slate-900 text-sm">Filtrar Atividades</h3>
+            <p class="text-[11px] text-slate-500">Selecione os critérios desejados e clique em aplicar</p>
+          </div>
+        </div>
+        <button 
+          type="button" 
+          onclick="if(app.tabelaComponent) app.tabelaComponent.fecharModalFiltros()" 
+          class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg transition hover:bg-slate-100 cursor-pointer"
+          aria-label="Fechar filtros"
+        >
+          <i class="fa-solid fa-xmark text-sm"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label for="filtroMacroCadeiaValor" class="block text-slate-600 font-semibold mb-1">Cadeia de Valor</label>
+            <select 
+              id="filtroMacroCadeiaValor" 
+              onchange="app.aplicarFiltros(true)"
+              class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none text-slate-700 cursor-pointer shadow-2xs font-medium"
+            >
+              <option value="">Todas Cadeias de Valor</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="filtroCadeiaValor" class="block text-slate-600 font-semibold mb-1">Projetos</label>
+            <select 
+              id="filtroCadeiaValor" 
+              onchange="app.aplicarFiltros(true)"
+              class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none text-slate-700 cursor-pointer shadow-2xs"
+            >
+              <option value="">Todos Projetos</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="filtroArea" class="block text-slate-600 font-semibold mb-1">Área</label>
+            <select 
+              id="filtroArea" 
+              onchange="app.aplicarFiltros(true)"
+              class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none text-slate-700 cursor-pointer shadow-2xs"
+            >
+              <option value="">Todas as Áreas</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="filtroEquipe" class="block text-slate-600 font-semibold mb-1">Equipe</label>
+            <select 
+              id="filtroEquipe" 
+              onchange="app.aplicarFiltros(true)"
+              class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none text-slate-700 cursor-pointer shadow-2xs"
+            >
+              <option value="">Todas as Equipes</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="filtroPrioridade" class="block text-slate-600 font-semibold mb-1">Prioridade</label>
+            <select 
+              id="filtroPrioridade" 
+              onchange="app.aplicarFiltros(true)"
+              class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none text-slate-700 cursor-pointer shadow-2xs"
+            >
+              <option value="">Todas Prioridades</option>
+              <option value="P0_P1">P0 e P1 (Críticas)</option>
+              <option value="P0 - Crítica">P0 - Crítica</option>
+              <option value="P1 - Alta">P1 - Alta</option>
+              <option value="P2 - Média">P2 - Média</option>
+              <option value="P3 - Baixa">P3 - Baixa</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-slate-600 font-semibold">Período (Em andamento)</label>
+              <button 
+                type="button" 
+                id="btnLimparDatasTabela" 
+                onclick="if(app.tabelaComponent) app.tabelaComponent.limparFiltroDatas()" 
+                class="hidden text-[10px] text-rose-600 hover:underline font-medium cursor-pointer"
+              >
+                Limpar datas
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 py-1 shadow-2xs">
+              <input 
+                type="date" 
+                id="filtroDataInicioTabela" 
+                onchange="app.aplicarFiltros(true)" 
+                class="flex-1 min-w-0 bg-transparent border-0 text-slate-700 text-[11px] font-mono outline-none cursor-pointer"
+                title="Data de Início do Período"
+                aria-label="Filtrar por Data de Início"
+              >
+              <span class="text-slate-400 text-[10px] shrink-0">até</span>
+              <input 
+                type="date" 
+                id="filtroDataFimTabela" 
+                onchange="app.aplicarFiltros(true)" 
+                class="flex-1 min-w-0 bg-transparent border-0 text-slate-700 text-[11px] font-mono outline-none cursor-pointer"
+                title="Data de Fim do Período"
+                aria-label="Filtrar por Data de Fim"
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- Status (Multisseleção direta na modal) -->
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+          <input type="hidden" id="filtroStatus" value="">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+              <i class="fa-solid fa-layer-group text-slate-400 text-[10px]"></i>
+              <span>Status</span>
+              <span id="lblQtdStatusTabela" class="text-[10px] text-slate-400 font-mono font-normal ml-1">Todos ativos</span>
+            </span>
+            <div class="flex items-center gap-2 text-[11px]">
+              <button 
+                type="button" 
+                onclick="app.selecionarTodosStatusTabela(true)" 
+                class="text-emerald-700 hover:underline font-medium cursor-pointer"
+              >
+                Todos
+              </button>
+              <span class="text-slate-300">•</span>
+              <button 
+                type="button" 
+                onclick="app.selecionarTodosStatusTabela(false)" 
+                class="text-slate-500 hover:underline font-medium cursor-pointer"
+              >
+                Limpar
+              </button>
+            </div>
+          </div>
+
+          <div id="listaCheckboxesStatusTabela" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl max-h-40 overflow-y-auto">
+          </div>
+        </div>
+
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
+        <button 
+          type="button" 
+          onclick="app.limparFiltros()" 
+          class="text-xs text-slate-500 hover:text-rose-600 font-medium transition flex items-center gap-1.5 cursor-pointer"
+        >
+          <i class="fa-solid fa-rotate-left text-[10px]"></i>
+          <span>Limpar Filtros</span>
+        </button>
+
+        <button 
+          type="button" 
+          onclick="if(app.tabelaComponent) app.tabelaComponent.aplicarModalFiltros()" 
+          class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition text-xs shadow-2xs active:scale-95 flex items-center gap-1.5 cursor-pointer"
+        >
+          <i class="fa-solid fa-check text-[11px]"></i>
+          <span>Aplicar Filtros</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
   <!-- ========================================================================= -->
   <!-- MODAIS GLOBAIS (FORA DO MAIN PARA EVITAR HERANÇA DE DISPLAY: HIDDEN)     -->
   <!-- ========================================================================= -->
@@ -1038,7 +1122,9 @@
     class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center hidden p-4" 
     role="dialog" 
     aria-modal="true"
-  >
+   >
+
+
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] animate-modal">
       
       <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
@@ -1221,8 +1307,13 @@
           </span>
 
           <span class="text-[11px] bg-white border border-slate-200 px-2.5 py-0.5 rounded-md text-slate-700 shadow-2xs inline-flex items-center gap-1.5">
-            <span class="text-slate-400 font-medium">Projetos / Frentes:</span>
+            <span class="text-slate-400 font-medium">Projetos:</span>
             <strong id="detalheCadeiaValor" class="font-semibold text-slate-900">--</strong>
+          </span>
+
+          <span class="text-[11px] bg-white border border-slate-200 px-2.5 py-0.5 rounded-md text-slate-700 shadow-2xs inline-flex items-center gap-1.5">
+            <span class="text-slate-400 font-medium">Área:</span>
+            <strong id="detalheArea" class="font-semibold text-slate-900">--</strong>
           </span>
 
           <span class="text-[11px] bg-white border border-slate-200 px-2.5 py-0.5 rounded-md text-slate-700 shadow-2xs inline-flex items-center gap-1.5">
@@ -1440,7 +1531,7 @@
           </div>
 
           <!-- Linha 2: Classificação Estratégica (Pai, Frentes e Equipa) -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 bg-slate-50/50 p-3 rounded-xl border border-slate-200/60">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 bg-slate-50/50 p-3 rounded-xl border border-slate-200/60">
             <div>
               <label for="inputMacroCadeiaValor" class="block text-emerald-800 font-semibold mb-1 flex items-center gap-1.5">
                 <i class="fa-solid fa-diagram-project text-emerald-600 text-[11px]"></i>
@@ -1455,12 +1546,22 @@
             </div>
 
             <div>
-              <label for="inputCadeiaValor" class="block text-slate-600 font-semibold mb-1">Projetos / Frentes</label>
+              <label for="inputCadeiaValor" class="block text-slate-600 font-semibold mb-1">Projetos</label>
               <select 
                 id="inputCadeiaValor" 
                 required 
                 class="w-full px-3 py-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white text-slate-800 cursor-pointer text-xs shadow-2xs transition"
               >
+              </select>
+            </div>
+
+            <div>
+              <label for="inputArea" class="block text-slate-600 font-semibold mb-1">Área</label>
+              <select 
+                id="inputArea" 
+                class="w-full px-3 py-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white text-slate-800 cursor-pointer text-xs shadow-2xs transition"
+              >
+                <option value="">Não informada</option>
               </select>
             </div>
 
@@ -2083,11 +2184,11 @@
           </div>
         </div>
 
-        <!-- ================= SEÇÃO: PROJETOS / FRENTES ================= -->
+        <!-- ================= SEÇÃO: PROJETOS ================= -->
         <div class="space-y-2.5 pt-3 border-t border-slate-100">
           <div class="flex items-center justify-between">
             <h4 class="font-semibold text-slate-900 text-xs flex items-center gap-2">
-              <i class="fa-solid fa-sitemap text-slate-400"></i> Projetos / Frentes
+              <i class="fa-solid fa-sitemap text-slate-400"></i> Projetos
             </h4>
             <span class="text-[10px] text-slate-400" id="badgeTotalCadeias">0 cadastrados</span>
           </div>
@@ -2099,14 +2200,46 @@
             <input 
               type="text" 
               id="inputNovaCadeia" 
-              placeholder="Novo projeto ou frente..." 
+              placeholder="Novo projeto..." 
               class="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white text-slate-800 text-xs shadow-2xs"
               onkeydown="if(event.key === 'Enter') { event.preventDefault(); app.adicionarCadeiaConfig(); }"
-              aria-label="Adicionar nova frente ou projeto"
+              aria-label="Adicionar novo projeto"
             >
             <button 
               type="button" 
               onclick="app.adicionarCadeiaConfig()" 
+              class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg text-xs transition active:scale-95 flex items-center gap-1.5 shadow-2xs shrink-0"
+            >
+              <i class="fa-solid fa-plus text-[10px] text-emerald-400"></i>
+              <span>Adicionar</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ================= SEÇÃO: ÁREAS ================= -->
+        <div class="space-y-2.5 pt-3 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <h4 class="font-semibold text-slate-900 text-xs flex items-center gap-2">
+              <i class="fa-solid fa-building-user text-emerald-600"></i> Áreas
+            </h4>
+            <span class="text-[10px] text-slate-400" id="badgeTotalAreas">0 cadastradas</span>
+          </div>
+
+          <div id="containerTagsAreas" class="flex flex-wrap gap-1.5 p-2 bg-slate-50 border border-slate-200/80 rounded-xl min-h-[42px]">
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input 
+              type="text" 
+              id="inputNovaArea" 
+              placeholder="Nova área..." 
+              class="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white text-slate-800 text-xs shadow-2xs"
+              onkeydown="if(event.key === 'Enter') { event.preventDefault(); app.adicionarAreaConfig(); }"
+              aria-label="Adicionar nova área"
+            >
+            <button 
+              type="button" 
+              onclick="app.adicionarAreaConfig()" 
               class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg text-xs transition active:scale-95 flex items-center gap-1.5 shadow-2xs shrink-0"
             >
               <i class="fa-solid fa-plus text-[10px] text-emerald-400"></i>

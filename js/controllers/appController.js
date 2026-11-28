@@ -530,6 +530,26 @@ class AppController {
   atualizarListasDeFiltro() {
     this.migrarStatusLegado();
 
+    // Popular Áreas (Filtro da Tabela e Select do Formulário)
+    const listaAreas = [...new Set([
+      ...(this.configuracoes.areas || []),
+      ...(this.bancoDados || []).map(x => x.area)
+    ])].filter(Boolean);
+
+    const selFiltroArea = document.getElementById('filtroArea');
+    if (selFiltroArea) {
+      const valAtual = selFiltroArea.value;
+      selFiltroArea.innerHTML = '<option value="">Todas as Áreas</option>' +
+        listaAreas.map(a => `<option value="${this.escapeHtml(a)}" ${a === valAtual ? 'selected' : ''}>${this.escapeHtml(a)}</option>`).join('');
+    }
+
+    const selInputArea = document.getElementById('inputArea');
+    if (selInputArea) {
+      const valAtual = selInputArea.value;
+      selInputArea.innerHTML = '<option value="">Não informada</option>' +
+        listaAreas.map(a => `<option value="${this.escapeHtml(a)}" ${a === valAtual ? 'selected' : ''}>${this.escapeHtml(a)}</option>`).join('');
+    }
+
     // 1. Listas oficiais ativas nas Configurações (fonte da verdade para cadastro/edição)
     const macroConfig = Array.isArray(this.configuracoes.listaCadeiaValor)
       ? [...this.configuracoes.listaCadeiaValor].filter(Boolean)
@@ -593,7 +613,7 @@ class AppController {
 
     // Dropdowns de Filtro (mantêm valores legados para consulta e reclassificação)
     setDropdownOptions('filtroMacroCadeiaValor', macroFiltros, 'Todas Cadeias de Valor', document.getElementById('filtroMacroCadeiaValor')?.value);
-    setDropdownOptions('filtroCadeiaValor', cadeiasFiltros, 'Todos Projetos / Frentes', document.getElementById('filtroCadeiaValor')?.value);
+    setDropdownOptions('filtroCadeiaValor', cadeiasFiltros, 'Todos Projetos', document.getElementById('filtroCadeiaValor')?.value);
     setDropdownOptions('filtroEquipe', equipesFiltros, 'Todas as Equipes', document.getElementById('filtroEquipe')?.value);
     setDropdownOptions('filtroStatus', statusOpcoes, 'Todos Status', document.getElementById('filtroStatus')?.value);
 
@@ -867,6 +887,8 @@ class AppController {
   removerCadeiaValorConfig(id) { if (this.modaisComponent) this.modaisComponent.removerCadeiaValorConfig(id); }
   adicionarCadeiaConfig() { if (this.modaisComponent) this.modaisComponent.adicionarCadeiaConfig(); }
   removerCadeiaConfig(c) { if (this.modaisComponent) this.modaisComponent.removerCadeiaConfig(c); }
+  adicionarAreaConfig() { if (this.modaisComponent) this.modaisComponent.adicionarAreaConfig(); }
+  removerAreaConfig(area) { if (this.modaisComponent) this.modaisComponent.removerAreaConfig(area); }
   adicionarEquipeConfig() { if (this.modaisComponent) this.modaisComponent.adicionarEquipeConfig(); }
   removerEquipeConfig(eq) { if (this.modaisComponent) this.modaisComponent.removerEquipeConfig(eq); }
   salvarConfiguracoesForm() { if (this.modaisComponent) return this.modaisComponent.salvarConfiguracoesForm(); }

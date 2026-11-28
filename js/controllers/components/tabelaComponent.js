@@ -11,7 +11,8 @@ class TabelaComponent {
       { id: 'id', rotulo: 'ID da Demanda', padrao: true },
       { id: 'titulo', rotulo: 'Título / Atividade', padrao: true },
       { id: 'macroCadeiaValor', rotulo: 'Cadeia de Valor (Pai)', padrao: false },
-      { id: 'cadeiaValor', rotulo: 'Projetos / Frentes', padrao: true },
+      { id: 'cadeiaValor', rotulo: 'Projetos', padrao: true },
+      { id: 'area', rotulo: 'Área', padrao: true },
       { id: 'equipe', rotulo: 'Equipe', padrao: true },
       { id: 'responsavel', rotulo: 'Responsável', padrao: true },
       { id: 'liderTechProtheus', rotulo: 'Líder Tech Protheus', padrao: false },
@@ -62,6 +63,138 @@ class TabelaComponent {
       localStorage.setItem('brg_report_cols_master', JSON.stringify(this.colunasMasterAtivas));
       localStorage.setItem('brg_report_cols_etapas', JSON.stringify(this.colunasEtapasAtivas));
     } catch (e) {}
+  }
+
+  // ================= MODAL DE FILTROS =================
+  abrirModalFiltros() {
+    this.popularDropdownStatus();
+    document.getElementById('modalFiltrosTabela')?.classList.remove('hidden');
+  }
+
+  fecharModalFiltros() {
+    document.getElementById('modalFiltrosTabela')?.classList.add('hidden');
+  }
+
+  aplicarModalFiltros() {
+    this.aplicarFiltros(true);
+    this.fecharModalFiltros();
+  }
+
+  removerFiltroIndividual(tipo, valor = '') {
+    if (tipo === 'macroCadeia') this.ctrl._setValue('filtroMacroCadeiaValor', '');
+    else if (tipo === 'cadeia') this.ctrl._setValue('filtroCadeiaValor', '');
+    else if (tipo === 'area') this.ctrl._setValue('filtroArea', '');
+    else if (tipo === 'equipe') this.ctrl._setValue('filtroEquipe', '');
+    else if (tipo === 'prioridade') this.ctrl._setValue('filtroPrioridade', '');
+    else if (tipo === 'datas') {
+      this.ctrl._setValue('filtroDataInicioTabela', '');
+      this.ctrl._setValue('filtroDataFimTabela', '');
+    } else if (tipo === 'atraso') {
+      this.ctrl.filtroApenasForaDoPrazo = false;
+    } else if (tipo === 'status') {
+      if (valor) {
+        this.statusSelecionados = this.statusSelecionados.filter(s => s !== valor);
+      } else {
+        this.statusSelecionados = [];
+      }
+      this.sincronizarCheckboxesStatus();
+    }
+    this.aplicarFiltros(true);
+  }
+
+  renderizarChipsFiltrosAtivos(filtros) {
+    const barra = document.getElementById('barraChipsFiltrosAtivos');
+    const container = document.getElementById('containerChipsFiltrosAtivos');
+    const badgeQtd = document.getElementById('badgeQtdFiltrosTabela');
+    const btnFiltros = document.getElementById('btnAbrirModalFiltros');
+
+    const chips = [];
+
+    if (filtros.apenasForaDoPrazo) {
+      chips.push({ tipo: 'atraso', rotulo: 'Situação', valor: 'Fora do Prazo', destaque: 'rose' });
+    }
+    if (filtros.macroCadeia) {
+      chips.push({ tipo: 'macroCadeia', rotulo: 'Cadeia', valor: filtros.macroCadeia });
+    }
+    if (filtros.cadeia) {
+      chips.push({ tipo: 'cadeia', rotulo: 'Projeto', valor: filtros.cadeia });
+    }
+    if (filtros.area) {
+      chips.push({ tipo: 'area', rotulo: 'Área', valor: filtros.area });
+    }
+    if (filtros.equipe) {
+      chips.push({ tipo: 'equipe', rotulo: 'Equipe', valor: filtros.equipe });
+    }
+    if (filtros.prioridade) {
+      const labelPrio = filtros.prioridade === 'P0_P1' ? 'P0 e P1 (Críticas)' : filtros.prioridade;
+      chips.push({ tipo: 'prioridade', rotulo: 'Prioridade', valor: labelPrio });
+    }
+    if (filtros.statusSelecionados.length > 0) {
+      if (filtros.statusSelecionados.includes('NENHUM')) {
+        chips.push({ tipo: 'status', rotulo: 'Status', valor: 'Nenhum' });
+      } else {
+        filtros.statusSelecionados.forEach(st => {
+          chips.push({ tipo: 'status', rotulo: 'Status', valor: st, valorRaw: st });
+        });
+      }
+    }
+    if (filtros.dtInicioStr || filtros.dtFimStr) {
+      const iniBr = filtros.dtInicioStr ? this.ctrl.formatarDataBR(filtros.dtInicioStr) : '';
+      const fimBr = filtros.dtFimStr ? this.ctrl.formatarDataBR(filtros.dtFimStr) : '';
+      let textoPeriodo = '';
+      if (iniBr && fimBr) textoPeriodo = `${iniBr} até ${fimBr}`;
+      else if (iniBr) textoPeriodo = `A partir de ${iniBr}`;
+      else textoPeriodo = `Até ${fimBr}`;
+      chips.push({ tipo: 'datas', rotulo: 'Período', valor: textoPeriodo });
+    }
+
+    const qtdAtivos = chips.length;
+
+    if (badgeQtd) {
+      badgeQtd.innerText = String(qtdAtivos);
+      badgeQtd.classList.toggle('hidden', qtdAtivos === 0);
+    }
+
+    if (btnFiltros) {
+      btnFiltros.classList.toggle('border-emerald-400', qtdAtivos > 0);
+      btnFiltros.classList.toggle('bg-emerald-50/70', qtdAtivos > 0);
+      btnFiltros.classList.toggle('text-emerald-800', qtdAtivos > 0);
+      btnFiltros.classList.toggle('border-slate-200', qtdAtivos === 0);
+      btnFiltros.classList.toggle('bg-white', qtdAtivos === 0);
+      btnFiltros.classList.toggle('text-slate-700', qtdAtivos === 0);
+    }
+
+    if (barra && container) {
+      if (qtdAtivos === 0) {
+        barra.classList.add('hidden');
+        barra.classList.remove('flex');
+        container.innerHTML = '';
+      } else {
+        barra.classList.remove('hidden');
+        barra.classList.add('flex');
+        container.innerHTML = chips.map(ch => {
+          const isRose = ch.destaque === 'rose';
+          const classesChip = isRose
+            ? 'bg-rose-50 border-rose-200 text-rose-800'
+            : 'bg-white border-slate-200 text-slate-700';
+          const argVal = ch.valorRaw ? `, '${this.ctrl.escapeAttrJs(ch.valorRaw)}'` : '';
+          return `
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[11px] shadow-2xs ${classesChip}">
+              <span class="text-slate-400 font-medium">${this.ctrl.escapeHtml(ch.rotulo)}:</span>
+              <strong class="font-semibold">${this.ctrl.escapeHtml(ch.valor)}</strong>
+              <button 
+                type="button" 
+                onclick="app.tabelaComponent.removerFiltroIndividual('${ch.tipo}'${argVal})" 
+                class="text-slate-400 hover:text-rose-600 transition ml-0.5 cursor-pointer"
+                title="Remover filtro ${this.ctrl.escapeAttrJs(ch.rotulo)}"
+              >
+                <i class="fa-solid fa-xmark text-[10px]"></i>
+              </button>
+            </span>
+          `;
+        }).join('');
+      }
+    }
   }
 
   // ================= CONFIGURAÇÃO DE COLUNAS =================
@@ -163,7 +296,7 @@ class TabelaComponent {
       const estilo = this.obterEstiloDotStatus(st);
       const isChecado = this.statusSelecionados.length === 0 || this.statusSelecionados.includes(st);
       return `
-        <label class="flex items-center justify-between p-1.5 hover:bg-slate-50 rounded-lg cursor-pointer transition select-none">
+        <label class="flex items-center justify-between p-1.5 bg-white border border-slate-200/70 hover:bg-slate-50 rounded-lg cursor-pointer transition select-none">
           <span class="flex items-center gap-2 text-slate-800 font-medium truncate">
             <input
               type="checkbox"
@@ -443,6 +576,7 @@ class TabelaComponent {
     this.ctrl._setValue('filtroBusca', '');
     this.ctrl._setValue('filtroMacroCadeiaValor', '');
     this.ctrl._setValue('filtroCadeiaValor', '');
+    this.ctrl._setValue('filtroArea', '');
     this.ctrl._setValue('filtroEquipe', '');
     this.ctrl._setValue('filtroPrioridade', '');
     this.ctrl._setValue('filtroStatus', '');
@@ -458,6 +592,7 @@ class TabelaComponent {
     const termo = (document.getElementById('filtroBusca')?.value || '').toLowerCase().trim();
     const macroCadeia = (document.getElementById('filtroMacroCadeiaValor')?.value || '').trim();
     const cadeia = (document.getElementById('filtroCadeiaValor')?.value || '').trim();
+    const area = (document.getElementById('filtroArea')?.value || '').trim();
     const equipe = (document.getElementById('filtroEquipe')?.value || '').trim();
     const prioridade = (document.getElementById('filtroPrioridade')?.value || '').trim();
     const dtInicioFiltroStr = (document.getElementById('filtroDataInicioTabela')?.value || '').trim();
@@ -479,22 +614,17 @@ class TabelaComponent {
       this.sincronizarCheckboxesStatus();
     }
 
-    const temFiltroAtivo = Boolean(
-      termo ||
-      macroCadeia ||
-      cadeia ||
-      equipe ||
-      prioridade ||
-      this.statusSelecionados.length > 0 ||
-      dtInicioFiltroStr ||
-      dtFimFiltroStr ||
-      this.ctrl.filtroApenasForaDoPrazo
-    );
-    const btnLimpar = document.getElementById('btnLimparFiltros');
-    if (btnLimpar) {
-      btnLimpar.classList.toggle('hidden', !temFiltroAtivo);
-      btnLimpar.classList.toggle('inline-flex', temFiltroAtivo);
-    }
+    this.renderizarChipsFiltrosAtivos({
+      macroCadeia: (macroCadeia && !macroCadeia.toLowerCase().includes('todas')) ? macroCadeia : '',
+      cadeia: (cadeia && !cadeia.toLowerCase().includes('todos')) ? cadeia : '',
+      area: (area && !area.toLowerCase().includes('todas')) ? area : '',
+      equipe: (equipe && !equipe.toLowerCase().includes('todas')) ? equipe : '',
+      prioridade: (prioridade && !prioridade.toLowerCase().includes('todas')) ? prioridade : '',
+      statusSelecionados: this.statusSelecionados,
+      dtInicioStr: dtInicioFiltroStr,
+      dtFimStr: dtFimFiltroStr,
+      apenasForaDoPrazo: Boolean(this.ctrl.filtroApenasForaDoPrazo)
+    });
 
     const extrairData = (valor, fallbackFimMes = false) => {
       if (!valor) return null;
@@ -523,12 +653,14 @@ class TabelaComponent {
         const respStr = String(item.responsavel || '').toLowerCase();
         const devStr = String(item.desenvolvedor || '').toLowerCase();
         const frenteStr = String(item.cadeiaValor || '').toLowerCase();
+        const areaStr = String(item.area || '').toLowerCase();
         const equipeStr = String(item.equipe || '').toLowerCase();
         const bateuBusca = idStr.includes(termo) ||
           tituloStr.includes(termo) ||
           respStr.includes(termo) ||
           devStr.includes(termo) ||
           frenteStr.includes(termo) ||
+          areaStr.includes(termo) ||
           equipeStr.includes(termo);
         if (!bateuBusca) return false;
       }
@@ -539,6 +671,10 @@ class TabelaComponent {
       if (cadeia && !cadeia.toLowerCase().includes('todos')) {
         const itemCadeia = String(item.cadeiaValor || '').trim().toLowerCase();
         if (itemCadeia !== cadeia.toLowerCase()) return false;
+      }
+      if (area && !area.toLowerCase().includes('todas')) {
+        const itemArea = String(item.area || '').trim().toLowerCase();
+        if (itemArea !== area.toLowerCase()) return false;
       }
       if (equipe && !equipe.toLowerCase().includes('todas')) {
         const itemEq = String(item.equipe || '').trim().toLowerCase();
@@ -730,6 +866,11 @@ class TabelaComponent {
               ${this.ctrl.escapeHtml(item.cadeiaValor)}
             </span>
           </td>
+          <td class="py-2 px-1.5 truncate">
+            ${item.area
+              ? `<span class="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-emerald-200/80">${this.ctrl.escapeHtml(item.area)}</span>`
+              : '<span class="text-slate-300 text-[11px]">--</span>'}
+          </td>
           <td class="py-2 px-1.5 text-slate-600 text-[11px] font-medium truncate">${this.ctrl.escapeHtml(item.equipe)}</td>
           <td class="py-2 px-1 text-center whitespace-nowrap">${prioridadeBadge}</td>
           <td class="py-2 px-2 text-center whitespace-nowrap">${statusBadge}</td>
@@ -779,7 +920,7 @@ class TabelaComponent {
       if (isExpandido && temEtapas) {
         htmlLinhas += `
           <tr class="bg-slate-100/60 border-b border-slate-200">
-            <td colspan="12" class="p-3 pl-8 sm:pl-12">
+            <td colspan="13" class="p-3 pl-8 sm:pl-12">
               <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                 <div class="px-3.5 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-semibold text-slate-700">
                   <span class="flex items-center gap-1.5">

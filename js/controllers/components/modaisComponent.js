@@ -30,6 +30,7 @@ class ModaisComponent {
           titulo: document.getElementById('inputTitulo')?.value || '',
           macroCadeiaValor: document.getElementById('inputMacroCadeiaValor')?.value || '',
           cadeiaValor: document.getElementById('inputCadeiaValor')?.value || '',
+          area: document.getElementById('inputArea')?.value || '',
           equipe: document.getElementById('inputEquipe')?.value || '',
           status: document.getElementById('inputStatus')?.value || '',
           responsavel: document.getElementById('inputResponsavel')?.value || '',
@@ -68,6 +69,7 @@ class ModaisComponent {
       this.ctrl._setValue('inputTitulo', rascunho.dados.titulo);
       this.ctrl._setValue('inputMacroCadeiaValor', rascunho.dados.macroCadeiaValor);
       this.ctrl._setValue('inputCadeiaValor', rascunho.dados.cadeiaValor);
+      this.ctrl._setValue('inputArea', rascunho.dados.area || '');
       this.ctrl._setValue('inputEquipe', rascunho.dados.equipe);
       this.ctrl._setValue('inputStatus', rascunho.dados.status);
       this.atualizarObrigatoriedadeDatasPorStatus();
@@ -338,6 +340,23 @@ class ModaisComponent {
         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs shadow-2xs font-medium">
           <span>${this.ctrl.escapeHtml(c)}</span>
           <button type="button" onclick="app.removerCadeiaConfig('${this.ctrl.escapeAttrJs(c)}')" class="text-slate-400 hover:text-rose-600">
+            <i class="fa-solid fa-xmark text-[10px]"></i>
+          </button>
+        </span>
+      `).join('');
+    }
+
+     if (!Array.isArray(this.ctrl.configuracoes.areas)) {
+      this.ctrl.configuracoes.areas = [...(window.configuracoesPadrao?.areas || [])];
+    }
+    this.ctrl._setText('badgeTotalAreas', `${this.ctrl.configuracoes.areas.length} cadastradas`);
+
+    const containerAreas = document.getElementById('containerTagsAreas');
+    if (containerAreas) {
+      containerAreas.innerHTML = this.ctrl.configuracoes.areas.map(area => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs shadow-2xs font-medium">
+          <span>${this.ctrl.escapeHtml(area)}</span>
+          <button type="button" onclick="app.removerAreaConfig('${this.ctrl.escapeAttrJs(area)}')" class="text-slate-400 hover:text-rose-600 p-0.5 rounded cursor-pointer transition" title="Remover ${this.ctrl.escapeAttrJs(area)}">
             <i class="fa-solid fa-xmark text-[10px]"></i>
           </button>
         </span>
@@ -636,6 +655,27 @@ class ModaisComponent {
     this.renderizarTagsConfiguracao();
   }
 
+  adicionarAreaConfig() {
+    const input = document.getElementById('inputNovaArea');
+    if (!input) return;
+    const valor = input.value.trim();
+    if (!valor) return;
+    if (!Array.isArray(this.ctrl.configuracoes.areas)) this.ctrl.configuracoes.areas = [];
+    if (this.ctrl.configuracoes.areas.some(a => a.toLowerCase() === valor.toLowerCase())) {
+      this.ctrl.exibirToast('Esta área já está cadastrada.', 'info');
+      return;
+    }
+    this.ctrl.configuracoes.areas.push(valor);
+    input.value = '';
+    this.renderizarTagsConfiguracao();
+  }
+
+  removerAreaConfig(area) {
+    if (!Array.isArray(this.ctrl.configuracoes.areas)) return;
+    this.ctrl.configuracoes.areas = this.ctrl.configuracoes.areas.filter(item => item !== area);
+    this.renderizarTagsConfiguracao();
+  }
+
   adicionarEquipeConfig() {
     const input = document.getElementById('inputNovaEquipe');
     if (!input) return;
@@ -691,6 +731,7 @@ class ModaisComponent {
     this.ctrl._setText('detalheTitulo', item.titulo);
     this.ctrl._setText('detalheMacroCadeiaValor', item.macroCadeiaValor || '--');
     this.ctrl._setText('detalheCadeiaValor', item.cadeiaValor);
+    this.ctrl._setText('detalheArea', item.area || '--');
     this.ctrl._setText('detalheEquipe', item.equipe);
     this.ctrl._setText('detalheStatus', this.ctrl.normalizarStatus(item.status));
     this.ctrl._setText('detalheResponsavel', item.responsavel);
@@ -1650,6 +1691,7 @@ class ModaisComponent {
     const equipePadrao = (this.ctrl.configuracoes.equipes && this.ctrl.configuracoes.equipes[0]) || '';
     this.ctrl._setValue('inputMacroCadeiaValor', macroPadrao);
     this.ctrl._setValue('inputCadeiaValor', frentePadrao);
+    this.ctrl._setValue('inputArea', '');
     this.ctrl._setValue('inputEquipe', equipePadrao);
     this.ctrl._setValue('inputPrioridade', 'P1 - Alta');
     this.ctrl._setValue('inputStatus', 'Não iniciado');
@@ -1713,6 +1755,15 @@ class ModaisComponent {
       }
       selCadeia.value = item.cadeiaValor;
     }
+
+    const selArea = document.getElementById('inputArea');
+    if (selArea) {
+      if (item.area && !Array.from(selArea.options).some(o => o.value === item.area)) {
+        selArea.add(new Option(item.area, item.area));
+      }
+      selArea.value = item.area || '';
+    }
+
     if (selEquipe) {
       if (item.equipe && !Array.from(selEquipe.options).some(o => o.value === item.equipe)) {
         selEquipe.add(new Option(item.equipe, item.equipe));
@@ -1820,6 +1871,7 @@ class ModaisComponent {
     const titulo = document.getElementById('inputTitulo')?.value.trim();
     const macroCadeiaValor = (document.getElementById('inputMacroCadeiaValor')?.value || '').trim();
     const cadeiaValor = document.getElementById('inputCadeiaValor')?.value.trim();
+    const area = (document.getElementById('inputArea')?.value || '').trim();
     const equipe = document.getElementById('inputEquipe')?.value.trim();
     const prioridade = document.getElementById('inputPrioridade')?.value;
     const status = this.ctrl.normalizarStatus(document.getElementById('inputStatus')?.value);
@@ -1842,6 +1894,11 @@ class ModaisComponent {
       this.ctrl.exibirToast(msg, 'erro');
       return;
     }
+
+    if (!Array.isArray(this.ctrl.configuracoes.areas)) this.ctrl.configuracoes.areas = [];
+    if (area && !this.ctrl.configuracoes.areas.includes(area)) {
+      this.ctrl.configuracoes.areas.push(area);
+   }
 
     const etapasSalvar = this.etapasFormAtual.map(e => ({
       id: e.id,
@@ -1882,7 +1939,7 @@ class ModaisComponent {
     }
 
     const registro = {
-      id, titulo, macroCadeiaValor, cadeiaValor, equipe, prioridade, status,
+      id, titulo, macroCadeiaValor, cadeiaValor, area, equipe, prioridade, status,
       responsavel, liderTechProtheus, liderTechWebtrade, desenvolvedor,
       prazoInicio, prazo, conclusao, progresso, etapa,
       etapaDataInicio, etapaInicio, etapaFim, etapaObs,
