@@ -1816,16 +1816,29 @@
           >
         </div>
 
-        <!-- Fase / Nome da Etapa & Prioridade -->
+        <!-- Macro Etapas & Subetapa -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label for="editEtapaNome" class="block text-slate-700 font-semibold mb-1">Fase / Nome da Etapa</label>
+            <label for="editEtapaNome" class="block text-slate-700 font-semibold mb-1">Macro Etapas</label>
             <select 
               id="editEtapaNome" 
               required
               class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 bg-white text-slate-800 text-xs font-medium cursor-pointer shadow-2xs"
             ></select>
           </div>
+          <div>
+            <label for="editEtapaSubetapa" class="block text-slate-700 font-semibold mb-1">Subetapa</label>
+            <select 
+              id="editEtapaSubetapa" 
+              class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 bg-white text-slate-800 text-xs font-medium cursor-pointer shadow-2xs"
+            >
+              <option value="">Sem subetapa</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Prioridade & Responsável da Etapa -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="editEtapaPrioridade" class="block text-slate-700 font-semibold mb-1">Prioridade da Etapa</label>
             <select 
@@ -1838,6 +1851,15 @@
               <option value="P2 - Média">P2 - Média</option>
               <option value="P3 - Baixa">P3 - Baixa</option>
             </select>
+          </div>
+          <div>
+            <label for="editEtapaResponsavel" class="block text-slate-700 font-semibold mb-1">Responsável da Etapa</label>
+            <input 
+              type="text" 
+              id="editEtapaResponsavel" 
+              placeholder="Ex: Carlos / Dev" 
+              class="w-full px-3 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 bg-white text-slate-800 text-xs shadow-2xs font-medium"
+            >
           </div>
         </div>
 
@@ -2091,7 +2113,7 @@
         <div class="space-y-2.5 pt-3 border-t border-slate-100">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h4 class="font-semibold text-slate-900 text-xs flex items-center gap-2">
-              <i class="fa-solid fa-code-branch text-emerald-600"></i> Etapas do Ciclo &amp; Pesos (%)
+              <i class="fa-solid fa-code-branch text-emerald-600"></i> Macro Etapas (%)
             </h4>
             
             <div class="flex items-center gap-2 shrink-0">
@@ -2151,6 +2173,38 @@
             </button>
           </div>
         </div>
+
+        <!-- ================= SEÇÃO: SUBETAPAS ================= -->
+          <div class="space-y-2.5 pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between">
+              <h4 class="font-semibold text-slate-900 text-xs flex items-center gap-2">
+                <i class="fa-solid fa-diagram-next text-emerald-600"></i> Subetapas
+              </h4>
+              <span class="text-[10px] text-slate-400" id="badgeTotalSubetapas">0 cadastradas</span>
+            </div>
+
+            <div id="containerTagsSubetapas" class="flex flex-wrap gap-1.5 p-2 bg-slate-50 border border-slate-200/80 rounded-xl min-h-[42px]">
+            </div>
+
+            <div class="flex items-center gap-2">
+              <input 
+                type="text" 
+                id="inputNovaSubetapa" 
+                placeholder="Nova subetapa..." 
+                class="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white text-slate-800 text-xs shadow-2xs"
+                onkeydown="if(event.key === 'Enter') { event.preventDefault(); app.adicionarSubetapaConfig(); }"
+                aria-label="Adicionar nova subetapa"
+              >
+              <button 
+                type="button" 
+                onclick="app.adicionarSubetapaConfig()" 
+                class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg text-xs transition active:scale-95 flex items-center gap-1.5 shadow-2xs shrink-0"
+              >
+                <i class="fa-solid fa-plus text-[10px] text-emerald-400"></i>
+                <span>Adicionar</span>
+              </button>
+            </div>
+          </div>
 
         <!-- ================= SEÇÃO: CADEIA DE VALOR ================= -->
         <div class="space-y-2.5 pt-3 border-t border-slate-100">

@@ -97,6 +97,21 @@ class ModaisComponent {
     }
   }
 
+  _gerarOpcoesSubetapas(valorSelecionado = '') {
+    const lista = Array.isArray(this.ctrl.configuracoes?.subetapas)
+      ? [...this.ctrl.configuracoes.subetapas]
+      : [];
+    if (valorSelecionado && !lista.includes(valorSelecionado)) {
+      lista.push(valorSelecionado);
+    }
+    return '<option value="">Sem subetapa</option>' +
+      lista.map(sub => `
+        <option value="${this.ctrl.escapeHtml(sub)}" ${sub === valorSelecionado ? 'selected' : ''}>
+          ${this.ctrl.escapeHtml(sub)}
+        </option>
+      `).join('');
+  }
+
   // ================= POPUP SELETOR DE MÊS/ANO =================
   abrirPopupMesAno(event, inputId) {
     if (event) {
@@ -357,6 +372,23 @@ class ModaisComponent {
         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs shadow-2xs font-medium">
           <span>${this.ctrl.escapeHtml(area)}</span>
           <button type="button" onclick="app.removerAreaConfig('${this.ctrl.escapeAttrJs(area)}')" class="text-slate-400 hover:text-rose-600 p-0.5 rounded cursor-pointer transition" title="Remover ${this.ctrl.escapeAttrJs(area)}">
+            <i class="fa-solid fa-xmark text-[10px]"></i>
+          </button>
+        </span>
+      `).join('');
+    }
+
+    if (!Array.isArray(this.ctrl.configuracoes.subetapas)) {
+      this.ctrl.configuracoes.subetapas = [...(window.configuracoesPadrao?.subetapas || [])];
+    }
+    this.ctrl._setText('badgeTotalSubetapas', `${this.ctrl.configuracoes.subetapas.length} cadastradas`);
+
+    const containerSubetapas = document.getElementById('containerTagsSubetapas');
+    if (containerSubetapas) {
+      containerSubetapas.innerHTML = this.ctrl.configuracoes.subetapas.map(sub => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs shadow-2xs font-medium">
+          <span>${this.ctrl.escapeHtml(sub)}</span>
+          <button type="button" onclick="app.removerSubetapaConfig('${this.ctrl.escapeAttrJs(sub)}')" class="text-slate-400 hover:text-rose-600 p-0.5 rounded cursor-pointer transition" title="Remover ${this.ctrl.escapeAttrJs(sub)}">
             <i class="fa-solid fa-xmark text-[10px]"></i>
           </button>
         </span>
@@ -676,6 +708,27 @@ class ModaisComponent {
     this.renderizarTagsConfiguracao();
   }
 
+  adicionarSubetapaConfig() {
+    const input = document.getElementById('inputNovaSubetapa');
+    if (!input) return;
+    const valor = input.value.trim();
+    if (!valor) return;
+    if (!Array.isArray(this.ctrl.configuracoes.subetapas)) this.ctrl.configuracoes.subetapas = [];
+    if (this.ctrl.configuracoes.subetapas.some(s => s.toLowerCase() === valor.toLowerCase())) {
+      this.ctrl.exibirToast('Esta subetapa já está cadastrada.', 'info');
+      return;
+    }
+    this.ctrl.configuracoes.subetapas.push(valor);
+    input.value = '';
+    this.renderizarTagsConfiguracao();
+  }
+
+  removerSubetapaConfig(sub) {
+    if (!Array.isArray(this.ctrl.configuracoes.subetapas)) return;
+    this.ctrl.configuracoes.subetapas = this.ctrl.configuracoes.subetapas.filter(item => item !== sub);
+    this.renderizarTagsConfiguracao();
+  }
+
   adicionarEquipeConfig() {
     const input = document.getElementById('inputNovaEquipe');
     if (!input) return;
@@ -946,7 +999,11 @@ class ModaisComponent {
     // Popular opções de fases/nomes
     const selNome = document.getElementById('editEtapaNome');
     if (selNome) {
-      const fasesConfig = (this.ctrl.configuracoes.etapas || []).map(e => typeof e === 'string' ? e : e.nome);
+    const fasesConfig = (this.ctrl.configuracoes.etapas || []).map(e => typeof e === 'string' ? e : e.nome);
+    const selSubetapa = document.getElementById('editEtapaSubetapa');
+      if (selSubetapa) {
+        selSubetapa.innerHTML = this._gerarOpcoesSubetapas(etapa.subetapa || '');
+      }
       const todasFases = [...new Set([...fasesConfig, etapa.nome].filter(Boolean))];
       selNome.innerHTML = todasFases.map(fase =>
         `<option value="${this.ctrl.escapeHtml(fase)}" ${String(fase).toLowerCase() === String(etapa.nome || '').toLowerCase() ? 'selected' : ''}>${this.ctrl.escapeHtml(fase)}</option>`
@@ -1023,6 +1080,7 @@ class ModaisComponent {
     const nome = document.getElementById('editEtapaNome')?.value.trim();
     const prioridade = document.getElementById('editEtapaPrioridade')?.value;
     const responsavel = document.getElementById('editEtapaResponsavel')?.value.trim();
+    const subetapa = (document.getElementById('editEtapaSubetapa')?.value || '').trim();
 
     // Captura dos dados de dependência
     const dependenciaTipo = document.getElementById('editEtapaDependenciaTipo')?.value || '';
@@ -1041,6 +1099,7 @@ class ModaisComponent {
       ...item.etapasCiclo[etapaIndex],
       titulo,
       nome,
+      subetapa,
       prioridade,
       responsavel,
       dependenciaTipo,
@@ -1414,7 +1473,7 @@ class ModaisComponent {
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <div class="sm:col-span-4">
+            <div class="sm:col-span-3">
               <label class="block text-slate-600 font-medium text-[11px] mb-1 flex items-center justify-between">
                 <span>Título da Etapa</span>
                 <span class="text-slate-400 text-[10px] font-normal">Opcional</span>
@@ -1428,12 +1487,21 @@ class ModaisComponent {
               >
             </div>
             <div class="sm:col-span-3">
-              <label class="block text-slate-600 font-medium text-[11px] mb-1">Fase / Nome da Etapa</label>
+              <label class="block text-slate-600 font-medium text-[11px] mb-1">Macro Etapas</label>
               <select
                 onchange="app.aoAlterarNomeEtapa(${index}, this.value)"
                 class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white text-slate-800 font-medium text-xs cursor-pointer shadow-2xs"
               >
                 ${optionsHtml}
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-slate-600 font-medium text-[11px] mb-1">Subetapa</label>
+              <select
+                onchange="app.modaisComponent.aoAlterarSubetapaEtapa(${index}, this.value)"
+                class="w-full px-2 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white text-slate-800 font-medium text-xs cursor-pointer shadow-2xs"
+              >
+                ${this._gerarOpcoesSubetapas(et.subetapa || '')}
               </select>
             </div>
             <div class="sm:col-span-2">
@@ -1453,8 +1521,8 @@ class ModaisComponent {
                 }).join('')}
               </select>
             </div>
-            <div class="sm:col-span-3">
-              <label class="block text-slate-600 font-medium text-[11px] mb-1">Responsável da Etapa</label>
+            <div class="sm:col-span-2">
+              <label class="block text-slate-600 font-medium text-[11px] mb-1">Responsável</label>
               <input
                 type="text"
                 value="${this.ctrl.escapeHtml(et.responsavel || '')}"
@@ -1598,6 +1666,12 @@ class ModaisComponent {
     this.salvarRascunhoForm();
   }
 
+  aoAlterarSubetapaEtapa(index, valor) {
+    if (!this.etapasFormAtual[index]) return;
+    this.etapasFormAtual[index].subetapa = valor;
+    this.salvarRascunhoForm();
+  }
+
   aoAlterarDataProgramadaEtapa(index, valor) {
     if (!this.etapasFormAtual[index]) return;
     this.etapasFormAtual[index].dataProgramada = valor;
@@ -1642,6 +1716,7 @@ class ModaisComponent {
       id: Date.now(),
       titulo: '',
       nome: proximaEtapaNome,
+      subetapa: '',
       prioridade: '',
       responsavel: '',
       dataInicio: dataInicioSugerida,
@@ -1711,6 +1786,7 @@ class ModaisComponent {
       id: Date.now(),
       titulo: '',
       nome: primeiraEtapaNome,
+      subetapa: '',
       prioridade: '',
       responsavel: '',
       dataInicio: hojeISO,
@@ -1904,6 +1980,7 @@ class ModaisComponent {
       id: e.id,
       titulo: e.titulo || '',
       nome: e.nome,
+      subetapa: e.subetapa || '',
       prioridade: e.prioridade || '',
       responsavel: e.responsavel || '',
       dataInicio: e.dataInicio || '',

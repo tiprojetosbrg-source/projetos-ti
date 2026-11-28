@@ -889,6 +889,8 @@ class AppController {
   removerCadeiaConfig(c) { if (this.modaisComponent) this.modaisComponent.removerCadeiaConfig(c); }
   adicionarAreaConfig() { if (this.modaisComponent) this.modaisComponent.adicionarAreaConfig(); }
   removerAreaConfig(area) { if (this.modaisComponent) this.modaisComponent.removerAreaConfig(area); }
+  adicionarSubetapaConfig() { if (this.modaisComponent) this.modaisComponent.adicionarSubetapaConfig(); }
+  removerSubetapaConfig(sub) { if (this.modaisComponent) this.modaisComponent.removerSubetapaConfig(sub); }
   adicionarEquipeConfig() { if (this.modaisComponent) this.modaisComponent.adicionarEquipeConfig(); }
   removerEquipeConfig(eq) { if (this.modaisComponent) this.modaisComponent.removerEquipeConfig(eq); }
   salvarConfiguracoesForm() { if (this.modaisComponent) return this.modaisComponent.salvarConfiguracoesForm(); }
