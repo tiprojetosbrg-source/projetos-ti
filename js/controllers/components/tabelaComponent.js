@@ -9,6 +9,7 @@ class TabelaComponent {
     // Catálogo de colunas para personalização e exportação Excel
     this.catalogoMaster = [
       { id: 'id', rotulo: 'ID da Demanda', padrao: true },
+      { id: 'tipo', rotulo: 'Tipo', padrao: true },
       { id: 'titulo', rotulo: 'Título / Atividade', padrao: true },
       { id: 'macroCadeiaValor', rotulo: 'Cadeia de Valor (Pai)', padrao: false },
       { id: 'cadeiaValor', rotulo: 'Projetos', padrao: true },
@@ -23,7 +24,8 @@ class TabelaComponent {
       { id: 'progresso', rotulo: 'Progresso (%)', padrao: true },
       { id: 'prazoInicio', rotulo: 'Prazo Início', padrao: false },
       { id: 'prazo', rotulo: 'Prazo Programado', padrao: true },
-      { id: 'conclusao', rotulo: 'Conclusão Efetiva', padrao: false }
+      { id: 'conclusao', rotulo: 'Conclusão Efetiva', padrao: false },
+      { id: 'observacoes', rotulo: 'Observações', padrao: false }
     ];
     this.catalogoEtapas = [
       { id: 'ordem', rotulo: 'Ordem (#)', padrao: true },
@@ -98,7 +100,13 @@ class TabelaComponent {
         this.statusSelecionados = [];
       }
       this.sincronizarCheckboxesStatus();
+    } else if (tipo === 'tipoRegistro') {
+      const chkProj = document.getElementById('chkFiltroTipoProjeto');
+      const chkPend = document.getElementById('chkFiltroTipoPendencia');
+      if (chkProj) chkProj.checked = true;
+      if (chkPend) chkPend.checked = true;
     }
+
     this.aplicarFiltros(true);
   }
 
@@ -112,6 +120,9 @@ class TabelaComponent {
 
     if (filtros.apenasForaDoPrazo) {
       chips.push({ tipo: 'atraso', rotulo: 'Situação', valor: 'Fora do Prazo', destaque: 'rose' });
+    }
+    if (filtros.tipoFiltroLabel) {
+      chips.push({ tipo: 'tipoRegistro', rotulo: 'Exibindo', valor: filtros.tipoFiltroLabel });
     }
     if (filtros.macroCadeia) {
       chips.push({ tipo: 'macroCadeia', rotulo: 'Cadeia', valor: filtros.macroCadeia });
@@ -426,30 +437,31 @@ class TabelaComponent {
     const linhasPlanilha = [];
 
     this.itensFiltradosAtuais.forEach(item => {
-      if (colsEtapas.length === 0) {
+      const mapearColunaMaster = (col) => {
+        let val = item[col.id];
+        if (col.id === 'tipo') val = val || 'Projeto';
+        if (col.id === 'prioridade') val = String(val || '').split(' ')[0];
+        if (col.id === 'status') val = this.ctrl.normalizarStatus(val);
+        return val !== undefined && val !== null ? val : '';
+      };
+
+      if (colsEtapas.length === 0 || item.tipo === 'Pendência') {
         const linhaObj = {};
-        colsMaster.forEach(col => {
-          let val = item[col.id];
-          if (col.id === 'prioridade') val = String(val || '').split(' ')[0];
-          if (col.id === 'status') val = this.ctrl.normalizarStatus(val);
-          linhaObj[col.rotulo] = val !== undefined && val !== null ? val : '';
-        });
+        colsMaster.forEach(col => { linhaObj[col.rotulo] = mapearColunaMaster(col); });
+        if (colsEtapas.length > 0) {
+          colsEtapas.forEach(col => { linhaObj[`[Etapa] ${col.rotulo}`] = ''; });
+        }
         linhasPlanilha.push(linhaObj);
         return;
       }
 
       const etapas = (item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
         ? item.etapasCiclo
-        : [{ nome: item.etapa || 'Dev', titulo: '', responsavel: item.responsavel || '', dataInicio: item.etapaDataInicio || '', dataProgramada: item.etapaInicio, dataEntrega: item.etapaFim, obs: item.etapaObs }];
+        : [{ nome: item.etapa || '', titulo: '', responsavel: item.responsavel || '', dataInicio: item.etapaDataInicio || '', dataProgramada: item.etapaInicio, dataEntrega: item.etapaFim, obs: item.etapaObs }];
 
       etapas.forEach((etapa, idx) => {
         const linhaObj = {};
-        colsMaster.forEach(col => {
-          let val = item[col.id];
-          if (col.id === 'prioridade') val = String(val || '').split(' ')[0];
-          if (col.id === 'status') val = this.ctrl.normalizarStatus(val);
-          linhaObj[col.rotulo] = val !== undefined && val !== null ? val : '';
-        });
+        colsMaster.forEach(col => { linhaObj[col.rotulo] = mapearColunaMaster(col); });
         colsEtapas.forEach(col => {
           let valEtapa = '';
           if (col.id === 'ordem') valEtapa = idx + 1;
@@ -584,6 +596,12 @@ class TabelaComponent {
     this.ctrl._setValue('filtroDataFimTabela', '');
     this.statusSelecionados = [];
     this.sincronizarCheckboxesStatus();
+
+    const chkProj = document.getElementById('chkFiltroTipoProjeto');
+    const chkPend = document.getElementById('chkFiltroTipoPendencia');
+    if (chkProj) chkProj.checked = true;
+    if (chkPend) chkPend.checked = true;
+
     if (chamarAplicar) this.aplicarFiltros(true);
   }
 
@@ -606,6 +624,13 @@ class TabelaComponent {
     const dFiltroInicio = dtInicioFiltroStr ? new Date(`${dtInicioFiltroStr}T00:00:00`) : null;
     const dFiltroFim = dtFimFiltroStr ? new Date(`${dtFimFiltroStr}T23:59:59`) : null;
 
+    const exibirProjetos = document.getElementById('chkFiltroTipoProjeto')?.checked ?? true;
+    const exibirPendencias = document.getElementById('chkFiltroTipoPendencia')?.checked ?? true;
+    let tipoFiltroLabel = '';
+    if (exibirProjetos && !exibirPendencias) tipoFiltroLabel = 'Apenas Projetos';
+    else if (!exibirProjetos && exibirPendencias) tipoFiltroLabel = 'Apenas Pendências';
+    else if (!exibirProjetos && !exibirPendencias) tipoFiltroLabel = 'Nenhum tipo';
+
     // Retrocompatibilidade: se o Painel Executivo definiu um status único no input hidden #filtroStatus
     const statusHidden = (document.getElementById('filtroStatus')?.value || '').trim();
     if (statusHidden) {
@@ -615,6 +640,7 @@ class TabelaComponent {
     }
 
     this.renderizarChipsFiltrosAtivos({
+      tipoFiltroLabel,
       macroCadeia: (macroCadeia && !macroCadeia.toLowerCase().includes('todas')) ? macroCadeia : '',
       cadeia: (cadeia && !cadeia.toLowerCase().includes('todos')) ? cadeia : '',
       area: (area && !area.toLowerCase().includes('todas')) ? area : '',
@@ -644,24 +670,32 @@ class TabelaComponent {
 
     const banco = this.ctrl.bancoDados || [];
     this.itensFiltradosAtuais = banco.filter(item => {
+      const isPendencia = item.tipo === 'Pendência';
+      if (isPendencia && !exibirPendencias) return false;
+      if (!isPendencia && !exibirProjetos) return false;
+
       if (this.ctrl.filtroApenasForaDoPrazo && !this.ctrl.verificarAtividadeForaDoPrazo(item)) {
         return false;
       }
       if (termo) {
         const idStr = String(item.id || '').toLowerCase();
+        const tipoStr = String(item.tipo || 'Projeto').toLowerCase();
         const tituloStr = String(item.titulo || '').toLowerCase();
         const respStr = String(item.responsavel || '').toLowerCase();
         const devStr = String(item.desenvolvedor || '').toLowerCase();
         const frenteStr = String(item.cadeiaValor || '').toLowerCase();
         const areaStr = String(item.area || '').toLowerCase();
         const equipeStr = String(item.equipe || '').toLowerCase();
+        const obsStr = String(item.observacoes || '').toLowerCase();
         const bateuBusca = idStr.includes(termo) ||
+          tipoStr.includes(termo) ||
           tituloStr.includes(termo) ||
           respStr.includes(termo) ||
           devStr.includes(termo) ||
           frenteStr.includes(termo) ||
           areaStr.includes(termo) ||
-          equipeStr.includes(termo);
+          equipeStr.includes(termo) ||
+          obsStr.includes(termo);
         if (!bateuBusca) return false;
       }
       if (macroCadeia && !macroCadeia.toLowerCase().includes('todas')) {
@@ -857,8 +891,9 @@ class TabelaComponent {
             </div>
           </td>
           <td class="py-2 px-2 min-w-0">
-            <div class="font-medium text-slate-900 truncate text-xs" title="${this.ctrl.escapeHtml(item.titulo)}">
-              ${this.ctrl.escapeHtml(item.titulo)}
+            <div class="font-medium text-slate-900 truncate text-xs flex items-center gap-1.5" title="${this.ctrl.escapeHtml(item.titulo)}">
+              ${item.tipo === 'Pendência' ? '<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold shrink-0">Pendência</span>' : ''}
+              <span class="truncate">${this.ctrl.escapeHtml(item.titulo)}</span>
             </div>
           </td>
           <td class="py-2 px-1.5 truncate">
@@ -871,7 +906,7 @@ class TabelaComponent {
               ? `<span class="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-emerald-200/80">${this.ctrl.escapeHtml(item.area)}</span>`
               : '<span class="text-slate-300 text-[11px]">--</span>'}
           </td>
-          <td class="py-2 px-1.5 text-slate-600 text-[11px] font-medium truncate">${this.ctrl.escapeHtml(item.equipe)}</td>
+          <td class="py-2 px-1.5 text-slate-600 text-[11px] font-medium truncate">${this.ctrl.escapeHtml(item.equipe || '--')}</td>
           <td class="py-2 px-1 text-center whitespace-nowrap">${prioridadeBadge}</td>
           <td class="py-2 px-2 text-center whitespace-nowrap">${statusBadge}</td>
           <td class="py-2 pl-3 pr-2 text-slate-700 font-medium truncate text-xs">${this.ctrl.escapeHtml(item.responsavel)}</td>

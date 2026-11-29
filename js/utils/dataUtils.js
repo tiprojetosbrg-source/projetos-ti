@@ -78,6 +78,11 @@ const DataUtils = {
    */
   calcularProgressoEEtapa(item, etapasConfig = []) {
     const statusNorm = this.normalizarStatus(item.status);
+    if (item && item.tipo === 'Pendência') {
+      const concluida = statusNorm === 'Concluído' || Boolean(item.conclusao && String(item.conclusao).trim() !== '');
+      return { progresso: concluida ? 100 : 0, etapa: '' };
+    }
+
     if (statusNorm === 'Concluído') {
       return { progresso: 100, etapa: this.normalizarEtapa(item.etapa || 'Em produção') };
     }
@@ -117,13 +122,20 @@ const DataUtils = {
   sanitizarAtividade(raw, etapasConfig = []) {
     const base = { ...raw };
     base.id = this.normalizarId(base.id);
+    const tipoRaw = this.sanitizarTextoLegado(base.tipo || '');
+    base.tipo = tipoRaw.toLowerCase().startsWith('pend') ? 'Pendência' : 'Projeto';
+    const isPendencia = base.tipo === 'Pendência';
     base.titulo = this.sanitizarTextoLegado(base.titulo || 'Atividade sem título');
     base.macroCadeiaValor = this.sanitizarTextoLegado(base.macroCadeiaValor || '');
     base.cadeiaValor = this.sanitizarTextoLegado(base.cadeiaValor || 'Engenharia');
-    base.equipe = this.sanitizarTextoLegado(base.equipe || 'Desenvolvimento');
+    base.area = this.sanitizarTextoLegado(base.area || '');
+    base.equipe = isPendencia
+      ? this.sanitizarTextoLegado(base.equipe || '')
+      : this.sanitizarTextoLegado(base.equipe || 'Desenvolvimento');
     base.prioridade = this.normalizarPrioridade(base.prioridade);
     base.status = this.normalizarStatus(base.status);
     base.etapaObs = this.sanitizarTextoLegado(base.etapaObs || '').slice(0, 500);
+    base.observacoes = this.sanitizarTextoLegado(base.observacoes || '').slice(0, 500);
     base.liderTechProtheus = this.sanitizarTextoLegado(base.liderTechProtheus || '');
     base.liderTechWebtrade = this.sanitizarTextoLegado(base.liderTechWebtrade || '');
     base.desenvolvedor = this.sanitizarTextoLegado(base.desenvolvedor || '');

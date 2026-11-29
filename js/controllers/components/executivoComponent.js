@@ -362,9 +362,10 @@ class ExecutivoComponent {
     const containerFunil = document.getElementById('execFunilEtapasContainer');
     this.ctrl._setText('execTotalEtapasBadge', `${this.ctrl.configuracoes.etapas.length} etapas`);
     if (containerFunil) {
-      const totalAtividades = this.ctrl.bancoDados.length || 1;
+      const projetosFunil = this.ctrl.bancoDados.filter(x => x.tipo !== 'Pendência');
+      const totalAtividades = projetosFunil.length || 1;
       containerFunil.innerHTML = this.ctrl.configuracoes.etapas.map(etapa => {
-        const itensEtapa = this.ctrl.bancoDados.filter(x => (x.etapa || 'Dev') === etapa.nome);
+        const itensEtapa = projetosFunil.filter(x => (x.etapa || 'Dev') === etapa.nome);
         const pctDoTotal = Math.round((itensEtapa.length / totalAtividades) * 100);
         
         return `

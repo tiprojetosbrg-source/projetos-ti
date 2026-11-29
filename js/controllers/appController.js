@@ -625,6 +625,19 @@ class AppController {
     setDropdownOptions('filtroFrenteRoadmap', cadeiasFiltros, 'Todas as Frentes', document.getElementById('filtroFrenteRoadmap')?.value);
     setDropdownOptions('filtroStatusRoadmap', statusOpcoes, 'Todos Status', document.getElementById('filtroStatusRoadmap')?.value);
 
+    // Dropdowns da Aba Pendências
+    setDropdownOptions('inputPendMacroCadeiaValor', macroConfig, '', document.getElementById('inputPendMacroCadeiaValor')?.value, true);
+    setDropdownOptions('inputPendCadeiaValor', cadeiasConfig, '', document.getElementById('inputPendCadeiaValor')?.value, true);
+    setDropdownOptions('inputPendStatus', statusOpcoes, '', document.getElementById('inputPendStatus')?.value || 'Não iniciado', true);
+    setDropdownOptions('inputPendPrioridade', prioridadesOpcoes, '', document.getElementById('inputPendPrioridade')?.value || prioridadesOpcoes[0], true);
+
+    const selInputPendArea = document.getElementById('inputPendArea');
+    if (selInputPendArea) {
+      const valAtual = selInputPendArea.value;
+      selInputPendArea.innerHTML = '<option value="">Não informada</option>' +
+        listaAreas.map(a => `<option value="${this.escapeHtml(a)}" ${a === valAtual ? 'selected' : ''}>${this.escapeHtml(a)}</option>`).join('');
+    }
+
     // Dropdowns do Formulário (exibem APENAS as opções ativas nas Configurações)
     setDropdownOptions('inputPrioridade', prioridadesOpcoes, '', document.getElementById('inputPrioridade')?.value || prioridadesOpcoes[0], true);
     setDropdownOptions('inputMacroCadeiaValor', macroConfig, '', document.getElementById('inputMacroCadeiaValor')?.value, true);
@@ -747,6 +760,13 @@ class AppController {
       formEl.dataset.draftBound = 'true';
       formEl.addEventListener('input', () => this.salvarRascunhoForm());
       formEl.addEventListener('change', () => this.salvarRascunhoForm());
+    }
+
+    const formPendEl = document.getElementById('formPendencia');
+    if (formPendEl && !formPendEl.dataset.draftBound) {
+      formPendEl.dataset.draftBound = 'true';
+      formPendEl.addEventListener('input', () => this.salvarRascunhoForm());
+      formPendEl.addEventListener('change', () => this.salvarRascunhoForm());
     }
 
     const gridBody = document.getElementById('colunaDireitaGrade');
@@ -932,7 +952,9 @@ class AppController {
   recalcularProgressoPelasEtapas() { if (this.modaisComponent) this.modaisComponent.recalcularProgressoPelasEtapas(); }
   aplicarPesoEtapaAtual() { if (this.modaisComponent) this.modaisComponent.aplicarPesoEtapaAtual(); }
   fecharModalForm() { if (this.modaisComponent) this.modaisComponent.fecharModalForm(); }
+  alternarAbaForm(aba) { if (this.modaisComponent) this.modaisComponent.alternarAbaForm(aba); }
   salvarItemForm(e) { if (this.modaisComponent) return this.modaisComponent.salvarItemForm(e); }
+  salvarPendenciaForm(e) { if (this.modaisComponent) return this.modaisComponent.salvarPendenciaForm(e); }
 
   confirmarExclusao(id) { if (this.modaisComponent) this.modaisComponent.confirmarExclusao(id); }
   fecharModalExclusao() { if (this.modaisComponent) this.modaisComponent.fecharModalExclusao(); }

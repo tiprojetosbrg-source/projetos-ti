@@ -155,17 +155,20 @@ class ExcelService {
     // 1. Aba tb_Atividades
     const linhasAtividades = (dados || []).map(item => ({
       'ID': item.id,
+      'Tipo': item.tipo || 'Projeto',
       'Titulo': item.titulo,
       'Cadeia_Valor': item.macroCadeiaValor || '',
       'Projetos_Frentes': item.cadeiaValor,
-      'Equipe': item.equipe,
+      'Area': item.area || '',
+      'Equipe': item.equipe || '',
       'Prioridade': item.prioridade,
       'Status': item.status,
-      'Etapa': item.etapa || 'Dev',
+      'Etapa': item.tipo === 'Pendência' ? '' : (item.etapa || 'Dev'),
       'Data_Inicio': item.etapaDataInicio || '',
       'Data_Programada': item.etapaInicio || '',
       'Data_Conclusao': item.etapaFim || '',
       'Etapa_Obs': item.etapaObs || '',
+      'Observacoes': item.observacoes || '',
       'Lider_Tech_Protheus': item.liderTechProtheus || '',
       'Lider_Tech_Webtrade': item.liderTechWebtrade || '',
       'Desenvolvedor': item.desenvolvedor || '',
@@ -181,9 +184,11 @@ class ExcelService {
     const wsAtividades = XLSX.utils.json_to_sheet(linhasAtividades);
     wsAtividades['!cols'] = [
       { wch: 8 },  // ID
+      { wch: 12 }, // Tipo
       { wch: 42 }, // Titulo
       { wch: 20 }, // Cadeia_Valor
       { wch: 18 }, // Projetos_Frentes
+      { wch: 16 }, // Area
       { wch: 18 }, // Equipe
       { wch: 14 }, // Prioridade
       { wch: 14 }, // Status
@@ -192,6 +197,7 @@ class ExcelService {
       { wch: 16 }, // Data_Programada
       { wch: 16 }, // Data_Conclusao
       { wch: 35 }, // Etapa_Obs
+      { wch: 35 }, // Observacoes
       { wch: 22 }, // Lider_Tech_Protheus
       { wch: 22 }, // Lider_Tech_Webtrade
       { wch: 18 }, // Desenvolvedor
@@ -524,27 +530,34 @@ class ExcelService {
       }
 
       const macroCadeiaValor = String(row.Cadeia_Valor || row['Cadeia de Valor'] || rowDet.Cadeia_Valor || '').trim();
+      const tipoBruto = String(row.Tipo || rowDet.Tipo || '').trim();
+      const tipo = tipoBruto.toLowerCase().startsWith('pend') ? 'Pendência' : 'Projeto';
+      const area = String(row.Area || row['Área'] || rowDet.Area || '').trim();
+      const observacoes = String(row.Observacoes || row['Observações'] || rowDet.Observacoes || '').trim().slice(0, 500);
       const updatedAt = Number(row.Updated_At || rowDet.Updated_At) || Date.now();
 
       return {
         id: parsedId,
+        tipo,
         titulo: String(row.Titulo || row.Atividade || row.Nome || row.Descricao || rowDet.Atividade || 'Atividade sem título'),
         macroCadeiaValor: macroCadeiaValor || '',
         cadeiaValor: projetoFrente || 'Engenharia',
-        equipe: String(row.Equipe || row.Time || row.Categoria || rowDet.Equipe || 'Desenvolvimento'),
+        area,
+        equipe: tipo === 'Pendência' ? String(row.Equipe || rowDet.Equipe || '') : String(row.Equipe || row.Time || row.Categoria || rowDet.Equipe || 'Desenvolvimento'),
         prioridade: String(row.Prioridade || rowDet.Prioridade || 'P2 - Média'),
         status: statusNormalizado,
-        etapa: etapaNormalizada,
+        etapa: tipo === 'Pendência' ? '' : etapaNormalizada,
         etapaDataInicio: String(row.Data_Inicio || row.DataInicio || rowDet.Data_Inicio || ''),
         etapaInicio: String(row.Data_Programada || row.Etapa_Inicio || rowDet.Data_Programada || ''),
         etapaFim: String(row.Data_Conclusao || row.Etapa_Fim || rowDet.Data_Conclusao || ''),
         etapaObs: obs,
-        etapasCiclo,
+        observacoes,
+        etapasCiclo: tipo === 'Pendência' ? [] : etapasCiclo,
         liderTechProtheus: String(row.Lider_Tech_Protheus || row.LiderTechProtheus || rowDet.Lider_Tech_Protheus || ''),
         liderTechWebtrade: String(row.Lider_Tech_Webtrade || row.LiderTechWebtrade || rowDet.Lider_Tech_Webtrade || ''),
         desenvolvedor: String(row.Desenvolvedor || row.Dev || rowDet.Desenvolvedor || ''),
         responsavel: String(row.Responsavel || row.Dono || rowDet.Responsavel || 'Não Atribuído'),
-        prazoInicio,
+        prazoInicio: tipo === 'Pendência' ? '' : prazoInicio,
         prazo,
         conclusao,
         progresso,

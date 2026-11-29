@@ -6,6 +6,7 @@ class ModaisComponent {
     this.itemParaExcluir = null;
     this.abaPreviewAtual = 'tb_Atividades';
     this.etapasFormAtual = [];
+    this.abaFormAtiva = 'projeto';
     /* Controle da Modal de Detalhes e Filtros de Etapas */
     this.detalheItemAtual = null;
     this.etapasDetalhesOriginais = [];
@@ -23,6 +24,7 @@ class ModaisComponent {
     try {
       const rascunho = {
         editandoId: this.editandoId,
+        abaFormAtiva: this.abaFormAtiva || 'projeto',
         modalAberto: true,
         timestamp: Date.now(),
         dados: {
@@ -43,6 +45,18 @@ class ModaisComponent {
           liderTechWebtrade: document.getElementById('inputLiderWebtrade')?.value || '',
           desenvolvedor: document.getElementById('inputDesenvolvedor')?.value || '',
           etapasFormAtual: this.etapasFormAtual
+        },
+        dadosPendencia: {
+          titulo: document.getElementById('inputPendTitulo')?.value || '',
+          macroCadeiaValor: document.getElementById('inputPendMacroCadeiaValor')?.value || '',
+          cadeiaValor: document.getElementById('inputPendCadeiaValor')?.value || '',
+          area: document.getElementById('inputPendArea')?.value || '',
+          status: document.getElementById('inputPendStatus')?.value || '',
+          responsavel: document.getElementById('inputPendResponsavel')?.value || '',
+          prioridade: document.getElementById('inputPendPrioridade')?.value || '',
+          dataProgramada: document.getElementById('inputPendDataProgramada')?.value || '',
+          dataFinal: document.getElementById('inputPendDataFinal')?.value || '',
+          observacoes: document.getElementById('inputPendObservacoes')?.value || ''
         }
       };
       sessionStorage.setItem('brg_formulario_rascunho', JSON.stringify(rascunho));
@@ -86,9 +100,24 @@ class ModaisComponent {
         ? rascunho.dados.etapasFormAtual
         : [];
       this.renderizarEtapasForm();
+
+      if (rascunho.dadosPendencia) {
+        this.ctrl._setValue('inputPendTitulo', rascunho.dadosPendencia.titulo || '');
+        this.ctrl._setValue('inputPendMacroCadeiaValor', rascunho.dadosPendencia.macroCadeiaValor || '');
+        this.ctrl._setValue('inputPendCadeiaValor', rascunho.dadosPendencia.cadeiaValor || '');
+        this.ctrl._setValue('inputPendArea', rascunho.dadosPendencia.area || '');
+        this.ctrl._setValue('inputPendStatus', rascunho.dadosPendencia.status || 'Não iniciado');
+        this.ctrl._setValue('inputPendResponsavel', rascunho.dadosPendencia.responsavel || '');
+        this.ctrl._setValue('inputPendPrioridade', rascunho.dadosPendencia.prioridade || 'P1 - Alta');
+        this.ctrl._setValue('inputPendDataProgramada', rascunho.dadosPendencia.dataProgramada || '');
+        this.ctrl._setValue('inputPendDataFinal', rascunho.dadosPendencia.dataFinal || '');
+        this.ctrl._setValue('inputPendObservacoes', rascunho.dadosPendencia.observacoes || '');
+      }
+
+      this.alternarAbaForm(rascunho.abaFormAtiva === 'pendencia' ? 'pendencia' : 'projeto', false);
       const tituloModal = this.editandoId
-        ? `Editar Atividade (${this.editandoId}) no Excel (Rascunho Restaurado)`
-        : `Cadastrar Atividade (${rascunho.dados.id || 'Nova'}) no Excel (Rascunho Restaurado)`;
+        ? `Editar Atividade (${this.editandoId}) (Rascunho)`
+        : 'Cadastrar Atividade (Rascunho)';
       this.ctrl._setText('modalTitulo', tituloModal);
       document.getElementById('modalFormulario')?.classList.remove('hidden');
       this.ctrl.exibirToast('Rascunho em edição restaurado após atualização da página.', 'info');
@@ -780,15 +809,39 @@ class ModaisComponent {
     if (!item) return;
     this.ctrl.recalcularProgressoItem(item);
     this.detalheItemAtual = item;
+    const isPendencia = item.tipo === 'Pendência';
+
     this.ctrl._setText('detalheBadgeIdHeader', item.id);
+    document.getElementById('detalheBadgeTipoHeader')?.classList.toggle('hidden', !isPendencia);
     this.ctrl._setText('detalheTitulo', item.titulo);
     this.ctrl._setText('detalheMacroCadeiaValor', item.macroCadeiaValor || '--');
     this.ctrl._setText('detalheCadeiaValor', item.cadeiaValor);
     this.ctrl._setText('detalheArea', item.area || '--');
-    this.ctrl._setText('detalheEquipe', item.equipe);
+
+    const badgeEquipeWrap = document.getElementById('detalheBadgeEquipeWrapper');
+    if (badgeEquipeWrap) badgeEquipeWrap.classList.toggle('hidden', isPendencia && !item.equipe);
+    this.ctrl._setText('detalheEquipe', item.equipe || '--');
+
+    const blocoTimeTec = document.getElementById('blocoDetalhesTimeTecnico');
+    if (blocoTimeTec) blocoTimeTec.classList.toggle('hidden', isPendencia);
+
+    const blocoObs = document.getElementById('blocoDetalhesObservacoes');
+    if (blocoObs) {
+      const textoObs = item.observacoes && String(item.observacoes).trim() !== '' ? String(item.observacoes).trim() : '';
+      if (textoObs || isPendencia) {
+        this.ctrl._setText('detalheObservacoesTexto', textoObs || 'Sem observações registradas.');
+        blocoObs.classList.remove('hidden');
+      } else {
+        blocoObs.classList.add('hidden');
+      }
+    }
+
+    const blocoEtapas = document.getElementById('blocoDetalhesEtapas');
+    if (blocoEtapas) blocoEtapas.classList.toggle('hidden', isPendencia);
+
     this.ctrl._setText('detalheStatus', this.ctrl.normalizarStatus(item.status));
     this.ctrl._setText('detalheResponsavel', item.responsavel);
-    this.ctrl._setText('detalhePrazoInicio', this.ctrl.formatarMesAno(item.prazoInicio || (item.etapaInicio ? item.etapaInicio.substring(0, 7) : '')));
+    this.ctrl._setText('detalhePrazoInicio', item.prazoInicio ? this.ctrl.formatarMesAno(item.prazoInicio) : '--');
     this.ctrl._setText('detalhePrazo', this.ctrl.formatarMesAno(item.prazo));
     this.ctrl._setText('detalheConclusao', item.conclusao ? this.ctrl.formatarMesAno(item.conclusao) : 'Não concluído');
     this.ctrl._setText('detalheLiderProtheus', item.liderTechProtheus || 'Não informado');
@@ -797,19 +850,21 @@ class ModaisComponent {
     const badgePrioHeader = document.getElementById('detalhePrioridadeBadgeHeader');
     if (badgePrioHeader) badgePrioHeader.innerHTML = this.ctrl.gerarBadgePrioridade(item.prioridade);
 
-    const etapas = (item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
-      ? JSON.parse(JSON.stringify(item.etapasCiclo))
-      : [{
-          id: 1,
-          titulo: '',
-          nome: item.etapa || 'Dev',
-          prioridade: '',
-          dataInicio: item.dataInicio || item.etapaInicio || '',
-          dataProgramada: item.etapaInicio,
-          dataEntrega: item.etapaFim,
-          concluida: Boolean(item.etapaFim || item.status === 'Concluído'),
-          obs: item.etapaObs
-        }];
+    const etapas = isPendencia
+      ? []
+      : ((item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
+        ? JSON.parse(JSON.stringify(item.etapasCiclo))
+        : [{
+            id: 1,
+            titulo: '',
+            nome: item.etapa || 'Dev',
+            prioridade: '',
+            dataInicio: item.dataInicio || item.etapaInicio || '',
+            dataProgramada: item.etapaInicio,
+            dataEntrega: item.etapaFim,
+            concluida: Boolean(item.etapaFim || item.status === 'Concluído'),
+            obs: item.etapaObs
+          }]);
     this.etapasDetalhesOriginais = etapas;
 
     const inputBusca = document.getElementById('filtroBuscaEtapaDetalhes');
@@ -1752,23 +1807,68 @@ class ModaisComponent {
     if (inputIni) inputIni.required = !isBacklog;
     if (inputPrazo) inputPrazo.required = !isBacklog;
   }
+  
+  alternarAbaForm(aba = 'projeto', salvarRascunho = true) {
+    this.abaFormAtiva = aba;
+    const formProj = document.getElementById('formRegistro');
+    const formPend = document.getElementById('formPendencia');
+    const tabProj = document.getElementById('tabFormProjetos');
+    const tabPend = document.getElementById('tabFormPendencias');
+
+    if (aba === 'pendencia') {
+      formProj?.classList.add('hidden');
+      formProj?.classList.remove('flex');
+      formPend?.classList.remove('hidden');
+      formPend?.classList.add('flex');
+      if (tabProj) tabProj.className = 'px-3.5 py-2 text-xs font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition cursor-pointer';
+      if (tabPend) tabPend.className = 'px-3.5 py-2 text-xs font-semibold border-b-2 border-amber-500 text-amber-700 flex items-center gap-1.5 transition cursor-pointer';
+      this.ctrl._setText('modalSubtituloForm', 'Registre os dados da pendência, prazos e observações');
+    } else {
+      formPend?.classList.add('hidden');
+      formPend?.classList.remove('flex');
+      formProj?.classList.remove('hidden');
+      formProj?.classList.add('flex');
+      if (tabPend) tabPend.className = 'px-3.5 py-2 text-xs font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition cursor-pointer';
+      if (tabProj) tabProj.className = 'px-3.5 py-2 text-xs font-semibold border-b-2 border-emerald-600 text-emerald-700 flex items-center gap-1.5 transition cursor-pointer';
+      this.ctrl._setText('modalSubtituloForm', 'Preencha os prazos, equipe responsável e etapas sequenciais');
+    }
+
+    if (salvarRascunho) {
+      this.salvarRascunhoForm();
+    }
+  }
+
+  _selecionarValorComFallback(selectId, valor, valorPadrao = '') {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const alvo = (valor !== undefined && valor !== null && String(valor).trim() !== '') ? String(valor).trim() : valorPadrao;
+    if (alvo && !Array.from(sel.options).some(o => o.value === alvo)) {
+      sel.add(new Option(alvo, alvo));
+    }
+    sel.value = alvo;
+  }
 
   abrirModalForm() {
     this.editandoId = null;
     this.ctrl.atualizarListasDeFiltro();
     const proximoId = this.ctrl.gerarProximoId();
+    const hojeISO = window.DataUtils ? window.DataUtils.obterDataHojeISO() : new Date().toISOString().slice(0, 10);
 
-    this.ctrl._setText('modalTitulo', `Cadastrar Atividade (${proximoId}) no Excel`);
+    this.ctrl._setText('modalTitulo', 'Cadastrar Atividade');
     this.ctrl._setValue('inputId', proximoId);
     this.ctrl._setValue('inputTitulo', '');
     const macroPadrao = (this.ctrl.configuracoes.listaCadeiaValor && this.ctrl.configuracoes.listaCadeiaValor[0]) || 'Operações';
     const frentePadrao = (this.ctrl.configuracoes.cadeiasValor && this.ctrl.configuracoes.cadeiasValor[0]) || '';
     const equipePadrao = (this.ctrl.configuracoes.equipes && this.ctrl.configuracoes.equipes[0]) || '';
+    const prioPadrao = (this.ctrl.configuracoes.prioridades && this.ctrl.configuracoes.prioridades.includes('P1 - Alta'))
+      ? 'P1 - Alta'
+      : ((this.ctrl.configuracoes.prioridades && this.ctrl.configuracoes.prioridades[0]) || 'P1 - Alta');
+
     this.ctrl._setValue('inputMacroCadeiaValor', macroPadrao);
     this.ctrl._setValue('inputCadeiaValor', frentePadrao);
     this.ctrl._setValue('inputArea', '');
     this.ctrl._setValue('inputEquipe', equipePadrao);
-    this.ctrl._setValue('inputPrioridade', 'P1 - Alta');
+    this.ctrl._setValue('inputPrioridade', prioPadrao);
     this.ctrl._setValue('inputStatus', 'Não iniciado');
     this.atualizarObrigatoriedadeDatasPorStatus();
     this.ctrl._setValue('inputResponsavel', '');
@@ -1776,7 +1876,6 @@ class ModaisComponent {
     this.ctrl._setValue('inputLiderWebtrade', '');
     this.ctrl._setValue('inputDesenvolvedor', '');
 
-    const hojeISO = window.DataUtils ? window.DataUtils.obterDataHojeISO() : new Date().toISOString().slice(0, 10);
     this.ctrl._setValue('inputPrazoInicio', hojeISO);
     this.ctrl._setValue('inputPrazo', hojeISO);
     this.ctrl._setValue('inputConclusao', '');
@@ -1798,6 +1897,20 @@ class ModaisComponent {
     this.renderizarEtapasForm();
     this.ctrl._setValue('inputProgresso', 0);
 
+    // Reseta campos da aba Pendências
+    this.ctrl._setValue('inputPendTitulo', '');
+    this.ctrl._setValue('inputPendMacroCadeiaValor', macroPadrao);
+    this.ctrl._setValue('inputPendCadeiaValor', frentePadrao);
+    this.ctrl._setValue('inputPendArea', '');
+    this.ctrl._setValue('inputPendStatus', 'Não iniciado');
+    this.ctrl._setValue('inputPendResponsavel', '');
+    this.ctrl._setValue('inputPendPrioridade', prioPadrao);
+    this.ctrl._setValue('inputPendDataProgramada', hojeISO);
+    this.ctrl._setValue('inputPendDataFinal', '');
+    this.ctrl._setValue('inputPendObservacoes', '');
+
+    this.alternarAbaForm('projeto', false);
+
     const modal = document.getElementById('modalFormulario');
     if (modal) modal.classList.remove('hidden');
 
@@ -1813,48 +1926,25 @@ class ModaisComponent {
     this.editandoId = idBusca;
     this.ctrl.atualizarListasDeFiltro();
 
-    this.ctrl._setText('modalTitulo', `Editar Atividade (${item.id}) no Excel`);
+    const isPendencia = item.tipo === 'Pendência';
+    const macroPadrao = (this.ctrl.configuracoes.listaCadeiaValor && this.ctrl.configuracoes.listaCadeiaValor[0]) || '';
+    const normalizarData = (val) => window.DataUtils ? window.DataUtils.normalizarDataFimMes(val, '') : val;
+
+    this.ctrl._setText('modalTitulo', isPendencia ? `Editar Pendência (${item.id})` : `Editar Projeto (${item.id})`);
     this.ctrl._setValue('inputId', item.id);
     this.ctrl._setValue('inputTitulo', item.titulo);
-    const selMacroCadeia = document.getElementById('inputMacroCadeiaValor');
-    if (selMacroCadeia) {
-      if (item.macroCadeiaValor && !Array.from(selMacroCadeia.options).some(o => o.value === item.macroCadeiaValor)) {
-        selMacroCadeia.add(new Option(item.macroCadeiaValor, item.macroCadeiaValor));
-      }
-      selMacroCadeia.value = item.macroCadeiaValor || (this.ctrl.configuracoes.listaCadeiaValor && this.ctrl.configuracoes.listaCadeiaValor[0]) || '';
-    }
-    const selCadeia = document.getElementById('inputCadeiaValor');
-    const selEquipe = document.getElementById('inputEquipe');
-    if (selCadeia) {
-      if (item.cadeiaValor && !Array.from(selCadeia.options).some(o => o.value === item.cadeiaValor)) {
-        selCadeia.add(new Option(item.cadeiaValor, item.cadeiaValor));
-      }
-      selCadeia.value = item.cadeiaValor;
-    }
-
-    const selArea = document.getElementById('inputArea');
-    if (selArea) {
-      if (item.area && !Array.from(selArea.options).some(o => o.value === item.area)) {
-        selArea.add(new Option(item.area, item.area));
-      }
-      selArea.value = item.area || '';
-    }
-
-    if (selEquipe) {
-      if (item.equipe && !Array.from(selEquipe.options).some(o => o.value === item.equipe)) {
-        selEquipe.add(new Option(item.equipe, item.equipe));
-      }
-      selEquipe.value = item.equipe;
-    }
-    this.ctrl._setValue('inputPrioridade', item.prioridade);
-    this.ctrl._setValue('inputStatus', this.ctrl.normalizarStatus(item.status));
+    this._selecionarValorComFallback('inputMacroCadeiaValor', item.macroCadeiaValor, macroPadrao);
+    this._selecionarValorComFallback('inputCadeiaValor', item.cadeiaValor, '');
+    this._selecionarValorComFallback('inputArea', item.area, '');
+    this._selecionarValorComFallback('inputEquipe', item.equipe, (this.ctrl.configuracoes.equipes && this.ctrl.configuracoes.equipes[0]) || '');
+    this._selecionarValorComFallback('inputPrioridade', item.prioridade, 'P1 - Alta');
+    this._selecionarValorComFallback('inputStatus', this.ctrl.normalizarStatus(item.status), 'Não iniciado');
     this.atualizarObrigatoriedadeDatasPorStatus();
     this.ctrl._setValue('inputResponsavel', item.responsavel);
     this.ctrl._setValue('inputLiderProtheus', item.liderTechProtheus || '');
     this.ctrl._setValue('inputLiderWebtrade', item.liderTechWebtrade || '');
     this.ctrl._setValue('inputDesenvolvedor', item.desenvolvedor || '');
 
-    const normalizarData = (val) => window.DataUtils ? window.DataUtils.normalizarDataFimMes(val, '') : val;
     this.ctrl._setValue('inputPrazoInicio', normalizarData(item.prazoInicio || item.etapaInicio || ''));
     this.ctrl._setValue('inputPrazo', normalizarData(item.prazo || ''));
     this.ctrl._setValue('inputConclusao', normalizarData(item.conclusao || ''));
@@ -1872,7 +1962,7 @@ class ModaisComponent {
       this.etapasFormAtual = [{
         id: Date.now(),
         titulo: '',
-        nome: item.etapa || 'Dev',
+        nome: item.etapa || (this.ctrl.configuracoes.etapas?.[0]?.nome || 'Dev'),
         prioridade: '',
         responsavel: item.responsavel || '',
         dataInicio: item.dataInicio || item.etapaInicio || '',
@@ -1883,8 +1973,23 @@ class ModaisComponent {
       }];
     }
     this.renderizarEtapasForm();
+
+    // Popula também os campos da aba Pendências (preservando valores legados)
+    this.ctrl._setValue('inputPendTitulo', item.titulo || '');
+    this._selecionarValorComFallback('inputPendMacroCadeiaValor', item.macroCadeiaValor, macroPadrao);
+    this._selecionarValorComFallback('inputPendCadeiaValor', item.cadeiaValor, '');
+    this._selecionarValorComFallback('inputPendArea', item.area, '');
+    this._selecionarValorComFallback('inputPendStatus', this.ctrl.normalizarStatus(item.status), 'Não iniciado');
+    this.ctrl._setValue('inputPendResponsavel', item.responsavel || '');
+    this._selecionarValorComFallback('inputPendPrioridade', item.prioridade, 'P1 - Alta');
+    this.ctrl._setValue('inputPendDataProgramada', normalizarData(item.prazo || ''));
+    this.ctrl._setValue('inputPendDataFinal', normalizarData(item.conclusao || ''));
+    this.ctrl._setValue('inputPendObservacoes', item.observacoes || '');
+
+    this.alternarAbaForm(isPendencia ? 'pendencia' : 'projeto', false);
+
     document.getElementById('modalFormulario')?.classList.remove('hidden');
-    document.getElementById('inputTitulo')?.focus();
+    document.getElementById(isPendencia ? 'inputPendTitulo' : 'inputTitulo')?.focus();
     this.salvarRascunhoForm();
   }
 
@@ -2020,7 +2125,7 @@ class ModaisComponent {
       responsavel, liderTechProtheus, liderTechWebtrade, desenvolvedor,
       prazoInicio, prazo, conclusao, progresso, etapa,
       etapaDataInicio, etapaInicio, etapaFim, etapaObs,
-      etapasCiclo: etapasSalvar
+      etapasCiclo: etapasSalvar, tipo: 'Projeto'
     };
 
     const idBusca = window.DataUtils ? window.DataUtils.normalizarId(id) : id;
@@ -2037,6 +2142,94 @@ class ModaisComponent {
       }
       this.ctrl.bancoDados.push(registro);
       this.ctrl.exibirToast(`Nova atividade ${id} adicionada!`, 'sucesso');
+    }
+
+    this.ctrl.migrarStatusLegado();
+    this.ctrl.atualizarListasDeFiltro();
+    this.ctrl.aplicarFiltros(false);
+    this.ctrl.configurarRedimensionamentoTabela();
+    this.ctrl.atualizarPainelExecutivo();
+    this.ctrl.renderizarRoadmap();
+    this.fecharModalForm();
+    this.limparRascunhoForm();
+
+    await this.ctrl.salvarNoExcel(false, id, 'upsert');
+  }
+
+  async salvarPendenciaForm(event) {
+    event.preventDefault();
+    const id = document.getElementById('inputId')?.value.trim();
+    const titulo = document.getElementById('inputPendTitulo')?.value.trim();
+    const macroCadeiaValor = (document.getElementById('inputPendMacroCadeiaValor')?.value || '').trim();
+    const cadeiaValor = (document.getElementById('inputPendCadeiaValor')?.value || '').trim();
+    const area = (document.getElementById('inputPendArea')?.value || '').trim();
+    const status = this.ctrl.normalizarStatus(document.getElementById('inputPendStatus')?.value);
+    const responsavel = document.getElementById('inputPendResponsavel')?.value.trim();
+    const prioridade = document.getElementById('inputPendPrioridade')?.value;
+    const normalizarData = (val) => window.DataUtils ? window.DataUtils.normalizarDataFimMes(val, '') : val;
+    const prazo = normalizarData(document.getElementById('inputPendDataProgramada')?.value || '');
+    const conclusao = normalizarData(document.getElementById('inputPendDataFinal')?.value || '');
+    const observacoes = (document.getElementById('inputPendObservacoes')?.value || '').trim().slice(0, 500);
+
+    if (!id || !titulo || !responsavel) {
+      this.ctrl.exibirToast('Preencha os campos obrigatórios (Título e Responsável).', 'erro');
+      return;
+    }
+
+    if (!Array.isArray(this.ctrl.configuracoes.areas)) this.ctrl.configuracoes.areas = [];
+    if (area && !this.ctrl.configuracoes.areas.includes(area)) {
+      this.ctrl.configuracoes.areas.push(area);
+    }
+    if (macroCadeiaValor && !this.ctrl.configuracoes.listaCadeiaValor.includes(macroCadeiaValor)) {
+      this.ctrl.configuracoes.listaCadeiaValor.push(macroCadeiaValor);
+    }
+    if (cadeiaValor && !this.ctrl.configuracoes.cadeiasValor.includes(cadeiaValor)) {
+      this.ctrl.configuracoes.cadeiasValor.push(cadeiaValor);
+    }
+
+    const progresso = (status === 'Concluído' || conclusao) ? 100 : 0;
+
+    const registro = {
+      id,
+      tipo: 'Pendência',
+      titulo,
+      macroCadeiaValor,
+      cadeiaValor,
+      area,
+      equipe: '',
+      prioridade,
+      status,
+      responsavel,
+      liderTechProtheus: '',
+      liderTechWebtrade: '',
+      desenvolvedor: '',
+      prazoInicio: '',
+      prazo,
+      conclusao,
+      progresso,
+      etapa: '',
+      etapaDataInicio: '',
+      etapaInicio: '',
+      etapaFim: '',
+      etapaObs: '',
+      observacoes,
+      etapasCiclo: []
+    };
+
+    const idBusca = window.DataUtils ? window.DataUtils.normalizarId(id) : id;
+    if (this.editandoId) {
+      const index = this.ctrl.bancoDados.findIndex(x => (window.DataUtils ? window.DataUtils.normalizarId(x.id) : String(x.id).trim()) === String(this.editandoId).trim());
+      if (index !== -1) {
+        this.ctrl.bancoDados[index] = { ...this.ctrl.bancoDados[index], ...registro };
+        this.ctrl.exibirToast(`Pendência ${this.editandoId} atualizada!`, 'sucesso');
+      }
+    } else {
+      if (this.ctrl.bancoDados.some(x => (window.DataUtils ? window.DataUtils.normalizarId(x.id) : String(x.id).trim()) === idBusca)) {
+        this.ctrl.exibirToast('Já existe um registro com este ID!', 'erro');
+        return;
+      }
+      this.ctrl.bancoDados.push(registro);
+      this.ctrl.exibirToast(`Nova pendência ${id} adicionada!`, 'sucesso');
     }
 
     this.ctrl.migrarStatusLegado();

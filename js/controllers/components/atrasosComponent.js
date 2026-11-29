@@ -41,18 +41,30 @@ class AtrasosComponent {
       }
 
       const statusAtivNorm = this._normalizarTextoComparacao(this.ctrl.normalizarStatus(item.status));
-      const etapas = (item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
-        ? item.etapasCiclo
-        : [{
-            nome: item.etapa || 'Dev',
+      const isPendencia = item.tipo === 'Pendência';
+      const etapas = isPendencia
+        ? [{
+            nome: 'Pendência',
             titulo: item.titulo || '',
             responsavel: item.responsavel,
-            dataProgramada: item.etapaInicio,
-            dataEntrega: item.etapaFim,
-            concluida: Boolean(item.etapaFim || statusAtivNorm.includes('conclu')),
-            obs: item.etapaObs || '',
+            dataProgramada: item.prazo || '',
+            dataEntrega: item.conclusao || '',
+            concluida: Boolean(item.conclusao || statusAtivNorm.includes('conclu')),
+            obs: item.observacoes || '',
             status: item.status
-          }];
+          }]
+        : ((item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
+          ? item.etapasCiclo
+          : [{
+              nome: item.etapa || 'Dev',
+              titulo: item.titulo || '',
+              responsavel: item.responsavel,
+              dataProgramada: item.etapaInicio,
+              dataEntrega: item.etapaFim,
+              concluida: Boolean(item.etapaFim || statusAtivNorm.includes('conclu')),
+              obs: item.etapaObs || '',
+              status: item.status
+            }]);
 
       etapas.forEach((et, idxEtapa) => {
         const statusEtapaNorm = this._normalizarTextoComparacao(et.status);
@@ -166,17 +178,28 @@ class AtrasosComponent {
     }
 
     const statusAtivNorm = this._normalizarTextoComparacao(this.ctrl.normalizarStatus(item.status));
-    const etapas = (item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
-      ? item.etapasCiclo
-      : [{
-          nome: item.etapa || 'Dev',
+    const isPendencia = item.tipo === 'Pendência';
+    const etapas = isPendencia
+      ? [{
+          nome: 'Pendência',
           titulo: item.titulo || '',
-          dataProgramada: item.etapaInicio,
-          dataEntrega: item.etapaFim,
-          concluida: Boolean(item.etapaFim || statusAtivNorm.includes('conclu')),
-          obs: item.etapaObs || '',
+          dataProgramada: item.prazo || '',
+          dataEntrega: item.conclusao || '',
+          concluida: Boolean(item.conclusao || statusAtivNorm.includes('conclu')),
+          obs: item.observacoes || '',
           status: item.status
-        }];
+        }]
+      : ((item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
+        ? item.etapasCiclo
+        : [{
+            nome: item.etapa || 'Dev',
+            titulo: item.titulo || '',
+            dataProgramada: item.etapaInicio,
+            dataEntrega: item.etapaFim,
+            concluida: Boolean(item.etapaFim || statusAtivNorm.includes('conclu')),
+            obs: item.etapaObs || '',
+            status: item.status
+          }]);
 
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
