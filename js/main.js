@@ -2,84 +2,71 @@
 const app = new window.AppController();
 window.app = app;
 
+const DROPDOWNS_GLOBAIS = [
+  { dropdownId: 'dropdownHorizonteAnos', toggleId: 'btnToggleHorizonteDropdown', fechar: () => app.fecharHorizonteDropdown() },
+  { dropdownId: 'dropdownPrioridadeRoadmap', toggleId: 'btnTogglePrioridadeRoadmapDropdown', fechar: () => app.fecharPrioridadeRoadmapDropdown() }
+];
+
+const MODAIS_ORDEM_ESCAPE = [
+  { id: 'popupSeletorMesAno', fechar: () => app.fecharPopupMesAno() },
+  { id: 'modalEdicaoEtapaIndividual', fechar: () => app.fecharModalEdicaoEtapaIndividual() },
+  { id: 'modalConfirmacaoExclusao', fechar: () => app.fecharModalExclusao() },
+  { id: 'modalFormulario', fechar: () => app.fecharModalForm() },
+  { id: 'modalDetalhesId', fechar: () => app.fecharModalDetalhesId() },
+  { id: 'modalFiltrosTabela', fechar: () => app.tabelaComponent?.fecharModalFiltros() },
+  { id: 'modalColunasReport', fechar: () => app.fecharModalConfigColunasReport() },
+  { id: 'modalAtualizacaoMassa', fechar: () => app.atualizacaoMassaComponent?.fecharModal() },
+  { id: 'modalRelatorioAtrasos', fechar: () => app.fecharModalRelatorioAtrasos() },
+  { id: 'modalVisaoExecutiva', fechar: () => app.fecharModalVisaoExecutiva() },
+  { id: 'modalConfiguracoes', fechar: () => app.fecharModalConfiguracoes() },
+  { id: 'modalPreviewExcel', fechar: () => app.fecharModalPreviewExcel() }
+];
+
+function estaVisivel(id) {
+  const el = document.getElementById(id);
+  return Boolean(el && !el.classList.contains('hidden'));
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   app.init();
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    app.fecharModalEdicaoEtapaIndividual();
-    app.fecharModalForm();
-    app.fecharModalDetalhesId();
-    app.fecharModalPreviewExcel();
-    app.fecharModalExclusao();
-    app.fecharModalConfiguracoes();
-    app.fecharHorizonteDropdown();
-    app.fecharPrioridadeRoadmapDropdown();
-    app.fecharPopupMesAno();
-    app.fecharModalRelatorioAtrasos();
-    app.fecharStatusReportDropdown();
-    app.fecharStatusEtapaReportDropdown();
-    app.fecharPrioridadeReportDropdown();
-    app.fecharModalVisaoExecutiva();
+  if (e.key !== 'Escape') return;
+
+  // 1. Fecha dropdowns abertos
+  DROPDOWNS_GLOBAIS.forEach(({ dropdownId, fechar }) => {
+    if (estaVisivel(dropdownId)) fechar();
+  });
+
+  // 2. Fecha apenas a modal/popup visível mais ao topo (evita fechar tudo em cascata)
+  const modalTopo = MODAIS_ORDEM_ESCAPE.find(({ id }) => estaVisivel(id));
+  if (modalTopo) {
+    modalTopo.fechar();
   }
 });
 
 window.addEventListener('click', (e) => {
-  // Horizonte dropdown
-  const dropdownHorizonte = document.getElementById('dropdownHorizonteAnos');
-  const btnToggleHorizonte = document.getElementById('btnToggleHorizonteDropdown');
-  if (dropdownHorizonte && !dropdownHorizonte.classList.contains('hidden')) {
-    if (!dropdownHorizonte.contains(e.target) && (!btnToggleHorizonte || !btnToggleHorizonte.contains(e.target))) {
-      dropdownHorizonte.classList.add('hidden');
-    }
-  }
+  const target = e.target;
 
-  // Prioridade Roadmap dropdown
-  const dropdownPrioridadeRoadmap = document.getElementById('dropdownPrioridadeRoadmap');
-  const btnTogglePrioridadeRoadmap = document.getElementById('btnTogglePrioridadeRoadmapDropdown');
-  if (dropdownPrioridadeRoadmap && !dropdownPrioridadeRoadmap.classList.contains('hidden')) {
-    if (!dropdownPrioridadeRoadmap.contains(e.target) && (!btnTogglePrioridadeRoadmap || !btnTogglePrioridadeRoadmap.contains(e.target))) {
-      dropdownPrioridadeRoadmap.classList.add('hidden');
+  // Fecha dropdowns ao clicar fora
+  DROPDOWNS_GLOBAIS.forEach(({ dropdownId, toggleId, fechar }) => {
+    const dropdown = document.getElementById(dropdownId);
+    const btnToggle = document.getElementById(toggleId);
+    if (dropdown && !dropdown.classList.contains('hidden')) {
+      if (!dropdown.contains(target) && (!btnToggle || !btnToggle.contains(target))) {
+        fechar();
+      }
     }
-  }
+  });
 
-  // Prioridade Report multiselect dropdown
-  const dropdownPrioridadeReport = document.getElementById('dropdownPrioridadeReport');
-  const btnTogglePrioridadeReport = document.getElementById('btnTogglePrioridadeReportDropdown');
-  if (dropdownPrioridadeReport && !dropdownPrioridadeReport.classList.contains('hidden')) {
-    if (!dropdownPrioridadeReport.contains(e.target) && (!btnTogglePrioridadeReport || !btnTogglePrioridadeReport.contains(e.target))) {
-      dropdownPrioridadeReport.classList.add('hidden');
-    }
-  }
-
-  // Status Report dropdown
-  const dropdownStatusReport = document.getElementById('dropdownStatusReport');
-  const btnToggleStatusReport = document.getElementById('btnToggleStatusReportDropdown');
-  if (dropdownStatusReport && !dropdownStatusReport.classList.contains('hidden')) {
-    if (!dropdownStatusReport.contains(e.target) && (!btnToggleStatusReport || !btnToggleStatusReport.contains(e.target))) {
-      dropdownStatusReport.classList.add('hidden');
-    }
-  }
-
-  // Status da Etapa Report multiselect dropdown
-  const dropdownStatusEtapaReport = document.getElementById('dropdownStatusEtapaReport');
-  const btnToggleStatusEtapaReport = document.getElementById('btnToggleStatusEtapaReportDropdown');
-  if (dropdownStatusEtapaReport && !dropdownStatusEtapaReport.classList.contains('hidden')) {
-    if (!dropdownStatusEtapaReport.contains(e.target) && (!btnToggleStatusEtapaReport || !btnToggleStatusEtapaReport.contains(e.target))) {
-      dropdownStatusEtapaReport.classList.add('hidden');
-    }
-  }
-
-  // Popup seletor de mês/ano
+  // Fecha popup seletor de mês/ano ao clicar fora
   const popupPicker = document.getElementById('popupSeletorMesAno');
   if (popupPicker && !popupPicker.classList.contains('hidden')) {
-    if (
-      !popupPicker.contains(e.target) &&
-      !e.target.closest('#inputPrazoInicio') &&
-      !e.target.closest('#inputPrazo') &&
-      !e.target.closest('#inputConclusao')
-    ) {
+    const clicouInputData = Boolean(
+      target?.closest?.('#inputPrazoInicio, #inputPrazo, #inputConclusao')
+    );
+    if (!popupPicker.contains(target) && !clicouInputData) {
       app.fecharPopupMesAno();
     }
   }
