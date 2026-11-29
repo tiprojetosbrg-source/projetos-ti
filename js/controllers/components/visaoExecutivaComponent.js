@@ -4,6 +4,8 @@ class VisaoExecutivaComponent {
     this.ctrl = controller;
     this.modeloSelecionado = 'modeloB';
     this.cadeiasSelecionadas = new Set();
+    this.macrosSelecionadas = new Set();
+    this.statusSelecionadosExec = new Set();
     this.filtroMacroCadeia = '';
     this.filtroBuscaFrente = '';
     this.filtroStatusExec = '';
@@ -144,6 +146,10 @@ class VisaoExecutivaComponent {
     try {
       this.entregaConsolidadaCustomizada = this.carregarEntregaSalva();
       this.proximosPassosCustomizados = this.carregarProximosPassosSalvos();
+      const todasMacros = this.obterListaCadeiasDeValor() || [];
+      this.macrosSelecionadas = new Set(todasMacros);
+      const todosStatus = this.obterListaStatusConfigurados() || [];
+      this.statusSelecionadosExec = new Set(todosStatus);
       const todasFrentes = this.obterListaTodasFrentes() || [];
       this.cadeiasSelecionadas = new Set(todasFrentes);
       this.atividadesGanttSelecionadas = new Set((this.ctrl?.bancoDados || []).map(x => String(x.id)));
@@ -194,16 +200,78 @@ class VisaoExecutivaComponent {
     return [...frentesValidas].sort();
   }
 
+  _todasMacrosSelecionadas() {
+    const todas = this.obterListaCadeiasDeValor();
+    return todas.length > 0 && todas.every(m => this.macrosSelecionadas.has(m));
+  }
+
+  _macroPermitida(itemMacro) {
+    if (this._todasMacrosSelecionadas()) return true;
+    if (!this.macrosSelecionadas || this.macrosSelecionadas.size === 0) return false;
+    const norm = String(itemMacro || '').trim().toLowerCase();
+    for (const m of this.macrosSelecionadas) {
+      if (String(m).trim().toLowerCase() === norm) return true;
+    }
+    return false;
+  }
+
+  _todosStatusSelecionados() {
+    const todos = this.obterListaStatusConfigurados();
+    return todos.length > 0 && todos.every(s => this.statusSelecionadosExec.has(s));
+  }
+
+  _statusPermitido(statusNorm) {
+    if (this._todosStatusSelecionados()) return true;
+    if (!this.statusSelecionadosExec || this.statusSelecionadosExec.size === 0) return false;
+    const alvo = String(statusNorm || '').trim().toLowerCase();
+    for (const st of this.statusSelecionadosExec) {
+      const stNorm = String(this.ctrl.normalizarStatus(st) || '').trim().toLowerCase();
+      if (stNorm === alvo) return true;
+    }
+    return false;
+  }
+
+  obterRotuloMacrosSelecionadas() {
+    const todas = this.obterListaCadeiasDeValor();
+    const sel = [...this.macrosSelecionadas];
+    if (sel.length === 0) return 'Nenhuma Cadeia selecionada';
+    if (todas.length > 0 && sel.length >= todas.length) return 'Portfólio Consolidado';
+    if (sel.length === 1) return `Cadeia de Valor: ${sel[0]}`;
+    if (sel.length <= 3) return `Cadeias de Valor: ${sel.join(', ')}`;
+    return `Cadeias de Valor (${sel.length}): ${sel.slice(0, 2).join(', ')}...`;
+  }
+
+  obterRotuloStatusSelecionados() {
+    const todos = this.obterListaStatusConfigurados();
+    const sel = [...this.statusSelecionadosExec];
+    if (sel.length === 0) return 'Nenhum';
+    if (todos.length > 0 && sel.length >= todos.length) return 'Todos';
+    if (sel.length <= 2) return sel.join(', ');
+    return `${sel.length} selecionados`;
+  }
+
+  obterSlugArquivoMacros() {
+    const todas = this.obterListaCadeiasDeValor();
+    const sel = [...this.macrosSelecionadas];
+    if (sel.length === 0 || (todas.length > 0 && sel.length >= todas.length)) {
+      return 'Consolidado';
+    }
+    return sel.join('_').replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 45) || 'Consolidado';
+  }
+
   obterFrentesPorMacro(macroNome) {
-    const macroLimpa = String(macroNome || '').trim().toLowerCase();
+    const usarUnica = typeof macroNome === 'string' && macroNome.trim() !== '';
+    const macroLimpa = usarUnica ? macroNome.trim().toLowerCase() : '';
     const frentesValidas = new Set(
       (this.ctrl?.bancoDados || [])
         .filter(item => {
           const s = String(this.ctrl.normalizarStatus(item.status) || '').toLowerCase();
           if (s.includes('backlog')) return false;
-          if (macroLimpa) {
+          if (usarUnica) {
             const itemMacro = String(item.macroCadeiaValor || '').trim().toLowerCase();
             if (itemMacro !== macroLimpa) return false;
+          } else {
+            if (!this._macroPermitida(item.macroCadeiaValor)) return false;
           }
           return true;
         })
@@ -214,16 +282,15 @@ class VisaoExecutivaComponent {
   }
 
   obterFrentesFiltradas() {
-    return this.obterFrentesPorMacro(this.filtroMacroCadeia);
+    return this.obterFrentesPorMacro();
   }
 
   obterFrentesAtivasNaApresentacao() {
-    const frentesDaMacro = this.obterFrentesPorMacro(this.filtroMacroCadeia);
+    const frentesDaMacro = this.obterFrentesPorMacro();
     if (!this.cadeiasSelecionadas || this.cadeiasSelecionadas.size === 0) {
-      return frentesDaMacro;
+      return [];
     }
-    const filtradas = frentesDaMacro.filter(f => this.cadeiasSelecionadas.has(f));
-    return filtradas.length > 0 ? filtradas.sort() : frentesDaMacro;
+    return frentesDaMacro.filter(f => this.cadeiasSelecionadas.has(f)).sort();
   }
 
   obterMacroDaFrente(frenteNome) {
@@ -231,17 +298,43 @@ class VisaoExecutivaComponent {
     return item ? item.macroCadeiaValor : '';
   }
 
-  obterItensCadeia(cadeiaNome, ignorarStatus = false) {
-    const macroFiltro = (this.filtroMacroCadeia || '').trim().toLowerCase();
-    const statusFiltro = (this.filtroStatusExec || '').trim().toLowerCase();
+  obterQtdItensPorMacro(macroNome) {
+    const macroLimpa = String(macroNome || '').trim().toLowerCase();
     return (this.ctrl?.bancoDados || []).filter(item => {
       const statusNorm = String(this.ctrl.normalizarStatus(item.status) || '').toLowerCase();
       if (statusNorm.includes('backlog')) return false;
-      if (!ignorarStatus && statusFiltro && statusNorm !== statusFiltro) return false;
-      if (macroFiltro) {
-        const itemMacro = String(item.macroCadeiaValor || '').trim().toLowerCase();
-        if (itemMacro !== macroFiltro) return false;
-      }
+      return String(item.macroCadeiaValor || '').trim().toLowerCase() === macroLimpa;
+    }).length;
+  }
+
+  obterQtdItensPorStatus(statusNome) {
+    const alvoNorm = String(this.ctrl.normalizarStatus(statusNome) || '').trim().toLowerCase();
+    const frentesAtivas = new Set(this.obterFrentesAtivasNaApresentacao());
+    return (this.ctrl?.bancoDados || []).filter(item => {
+      const statusNorm = String(this.ctrl.normalizarStatus(item.status) || '').trim().toLowerCase();
+      if (statusNorm.includes('backlog')) return false;
+      if (!this._macroPermitida(item.macroCadeiaValor)) return false;
+      if (frentesAtivas.size > 0 && !frentesAtivas.has(item.cadeiaValor)) return false;
+      return statusNorm === alvoNorm;
+    }).length;
+  }
+
+  obterEstiloDotStatusExec(status) {
+    const norm = this.ctrl.normalizarStatus(status);
+    if (norm === 'Concluído') return 'bg-emerald-500';
+    if (norm === 'Em Andamento') return 'bg-blue-500';
+    if (norm === 'Bloqueado') return 'bg-rose-500';
+    if (norm === 'Em Revisão') return 'bg-purple-500';
+    if (norm === 'Cancelado') return 'bg-slate-400';
+    return 'bg-slate-400';
+  }
+
+  obterItensCadeia(cadeiaNome, ignorarStatus = false) {
+    return (this.ctrl?.bancoDados || []).filter(item => {
+      const statusNorm = String(this.ctrl.normalizarStatus(item.status) || '').toLowerCase();
+      if (statusNorm.includes('backlog')) return false;
+      if (!ignorarStatus && !this._statusPermitido(statusNorm)) return false;
+      if (!this._macroPermitida(item.macroCadeiaValor)) return false;
       return item.cadeiaValor === cadeiaNome;
     });
   }
@@ -249,20 +342,14 @@ class VisaoExecutivaComponent {
   // Se ignorarStatus for true, não filtra por status (utilizado no Slide 1)
   obterItensSelecionados(ignorarStatus = false) {
     const frentesAtivas = new Set(this.obterFrentesAtivasNaApresentacao());
-    const macroFiltro = (this.filtroMacroCadeia || '').trim().toLowerCase();
-    const statusFiltro = (this.filtroStatusExec || '').trim().toLowerCase();
-    
     const dFiltroInicio = this.filtroDataInicioExec ? new Date(`${this.filtroDataInicioExec}T00:00:00`) : null;
     const dFiltroFim = this.filtroDataFimExec ? new Date(`${this.filtroDataFimExec}T23:59:59`) : null;
 
     return (this.ctrl?.bancoDados || []).filter(item => {
       const statusNorm = String(this.ctrl.normalizarStatus(item.status) || '').toLowerCase();
       if (statusNorm.includes('backlog')) return false;
-      if (!ignorarStatus && statusFiltro && statusNorm !== statusFiltro) return false;
-      if (macroFiltro) {
-        const itemMacro = String(item.macroCadeiaValor || '').trim().toLowerCase();
-        if (itemMacro !== macroFiltro) return false;
-      }
+      if (!ignorarStatus && !this._statusPermitido(statusNorm)) return false;
+      if (!this._macroPermitida(item.macroCadeiaValor)) return false;
       if (!frentesAtivas.has(item.cadeiaValor)) return false;
 
       // Filtro de Período por Intersecção (considera tarefas ativas no intervalo)
@@ -467,176 +554,223 @@ class VisaoExecutivaComponent {
           cursor.setMonth(cursor.getMonth() + 1);
         }
 
+        const hojeLimpo = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+        const hojeMs = hojeLimpo.getTime();
+        const mostrarLinhaHoje = hojeMs >= dStart.getTime() && hojeMs <= dEnd.getTime();
+        const hojeLeftPct = mostrarLinhaHoje
+          ? Math.max(0, Math.min(100, ((hojeMs - dStart.getTime()) / rangeTotal) * 100)).toFixed(2)
+          : null;
+        const larguraTimelineMin = Math.max(360, mesesCabecalho.length * 56);
+
         return `
-          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-4">
-            <div class="flex flex-wrap items-center justify-between border-b border-slate-100 pb-3 gap-2">
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-card space-y-4">
+            <div class="flex flex-wrap items-center justify-between border-b border-slate-100 pb-3 gap-2.5">
               <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-xl bg-indigo-700 text-white flex items-center justify-center text-xs shadow-xs">
+                <div class="w-8 h-8 rounded-xl bg-indigo-700 text-white flex items-center justify-center text-xs shadow-xs shrink-0">
                   <i class="fa-solid fa-code-branch"></i>
                 </div>
                 <div>
                   <h4 class="font-bold text-sm text-slate-900 leading-tight">Gantt com Detalhamento de Etapas</h4>
                   <p class="text-[11px] text-slate-500">
-                    Exibindo <strong>${itensAtivos.length} de ${todasProcessadas.length} iniciativas</strong> (Sincronizado com o Slide 2)
+                    Exibindo <strong>${itensAtivos.length} de ${todasProcessadas.length}</strong> iniciativa(s) selecionada(s) no Slide 2
                   </p>
                 </div>
               </div>
               <div class="flex items-center flex-wrap gap-2">
+                <div class="flex items-center flex-wrap gap-2.5 text-[10px] font-medium text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl">
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-emerald-600"></span> Etapa Concluída</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-slate-400"></span> Pendente</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-rose-500"></span> Atrasada</span>
+                  ${mostrarLinhaHoje ? '<span class="inline-flex items-center gap-1 text-rose-600 font-semibold"><span class="w-0.5 h-2.5 bg-rose-500 inline-block"></span> Hoje</span>' : ''}
+                </div>
                 <button 
                   type="button" 
                   onclick="app.visaoExecutivaComponent.toggleExpandirTodasEtapasGantt(true)" 
-                  class="px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 shadow-2xs transition active:scale-95"
+                  class="px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-indigo-700 shadow-2xs transition active:scale-95 cursor-pointer"
                 >
-                  <i class="fa-solid fa-angles-down text-[10px] text-slate-400 mr-1"></i> Expandir Todas
+                  <i class="fa-solid fa-angles-down text-[10px] mr-1"></i> Expandir
                 </button>
                 <button 
                   type="button" 
                   onclick="app.visaoExecutivaComponent.toggleExpandirTodasEtapasGantt(false)" 
-                  class="px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 shadow-2xs transition active:scale-95"
+                  class="px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-medium text-slate-600 shadow-2xs transition active:scale-95 cursor-pointer"
                 >
-                  <i class="fa-solid fa-angles-up text-[10px] text-slate-400 mr-1"></i> Recolher Todas
+                  <i class="fa-solid fa-angles-up text-[10px] mr-1"></i> Recolher
                 </button>
               </div>
             </div>
 
-            <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50">
-              <div class="flex border-b border-slate-200 bg-slate-100/90 text-[11px] font-semibold text-slate-700 select-none">
-                <div class="w-64 sm:w-88 p-2.5 border-r border-slate-200 shrink-0">Iniciativa / Etapa</div>
-                <div class="w-24 p-2.5 text-center border-r border-slate-200 shrink-0 hidden sm:block">Período</div>
-                <div class="w-16 p-2.5 text-center border-r border-slate-200 shrink-0">Progresso</div>
-                <div class="flex-1 relative h-9">
-                  ${mesesCabecalho.map(m => `
-                    <div 
-                      style="left: ${m.leftPct}%; width: ${m.widthPct}%;" 
-                      class="absolute top-0 bottom-0 border-r border-slate-200/80 flex items-center justify-center font-mono text-[10px] text-slate-600 truncate px-0.5"
-                    >
-                      ${m.rotulo}
-                    </div>
-                  `).join('')}
-                </div>
+            ${itensAtivos.length === 0 ? `
+              <div class="py-12 text-center text-slate-400 bg-slate-50/60 border border-dashed border-slate-200 rounded-xl space-y-1">
+                <i class="fa-regular fa-eye-slash text-xl text-slate-300"></i>
+                <p class="text-xs font-medium text-slate-600">Nenhuma iniciativa marcada no Slide 2.</p>
+                <p class="text-[11px] text-slate-400">Marque as iniciativas desejadas na aba <strong>2. Cronograma Gantt</strong> para visualizar suas etapas aqui.</p>
               </div>
-
-              <div class="divide-y divide-slate-200/80 bg-white">
-                ${todasProcessadas.map(obj => {
-                  const it = obj.item;
-                  const isSelecionado = obj.checado;
-                  if (!isSelecionado) return '';
-
-                  const leftPct = Math.max(0, Math.min(97, ((obj.tIni - dStart.getTime()) / rangeTotal) * 100));
-                  const rightPct = Math.max(leftPct + 3, Math.min(100, ((obj.tFim - dStart.getTime()) / rangeTotal) * 100));
-                  const widthPct = Math.max(3, rightPct - leftPct);
-                  const progresso = Math.min(100, Math.max(0, parseInt(it.progresso, 10) || 0));
-                  const isConcluido = this.ctrl.normalizarStatus(it.status) === 'Concluído';
-
-                  let corBarra = 'bg-blue-600';
-                  if (isConcluido) corBarra = 'bg-emerald-600';
-                  else if (it.status === 'Bloqueado') corBarra = 'bg-rose-500';
-                  else if (it.prioridade && it.prioridade.includes('P0')) corBarra = 'bg-rose-600';
-
-                  const dtIniStr = this.ctrl.formatarDataBR(it.prazoInicio || '');
-                  const dtFimStr = this.ctrl.formatarDataBR(it.prazo || '');
-
-                  const etapas = (it.etapasCiclo && Array.isArray(it.etapasCiclo) && it.etapasCiclo.length > 0)
-                    ? it.etapasCiclo
-                    : [];
-                  const temEtapas = etapas.length > 0;
-                  const isExpandido = this.etapasExpandidasGantt.has(String(it.id));
-
-                  return `
-                    <!-- Linha Mestre da Iniciativa -->
-                    <div class="gantt-row flex items-center text-xs hover:bg-slate-50 transition border-b border-slate-100 ${isExpandido ? 'bg-slate-50/70' : ''}">
-                      <div class="w-64 sm:w-88 p-2.5 border-r border-slate-200 shrink-0 flex items-center gap-2 min-w-0">
-                        ${temEtapas ? `
-                          <button 
-                            type="button" 
-                            onclick="app.visaoExecutivaComponent.toggleExpandirEtapasGantt('${this.ctrl.escapeAttrJs(it.id)}', event)"
-                            class="w-5 h-5 rounded hover:bg-slate-200 text-slate-500 transition inline-flex items-center justify-center shrink-0"
-                          >
-                            <i class="fa-solid ${isExpandido ? 'fa-chevron-down text-indigo-600' : 'fa-chevron-right text-[10px]'}"></i>
-                          </button>
-                        ` : '<span class="w-5"></span>'}
-                        <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 shrink-0">
-                          #${this.ctrl.escapeHtml(it.id)}
-                        </span>
-                        <span class="font-medium text-slate-900 truncate block text-[11px]" title="${this.ctrl.escapeHtml(it.titulo)}">
-                          ${this.ctrl.escapeHtml(it.titulo)}
-                        </span>
-                        ${temEtapas ? `<span class="text-[9px] font-mono bg-slate-200/70 text-slate-600 px-1.5 py-0.2 rounded-full shrink-0">${etapas.length}</span>` : ''}
-                      </div>
-                      <div class="w-24 p-2 text-center font-mono text-[10px] text-slate-500 border-r border-slate-200 shrink-0 hidden sm:block">
-                        <div>${dtIniStr}</div>
-                        <div class="text-slate-400">até ${dtFimStr}</div>
-                      </div>
-                      <div class="w-16 p-2 text-center font-mono text-[11px] font-semibold border-r border-slate-200 shrink-0 ${isConcluido ? 'text-emerald-700' : 'text-slate-700'}">
-                        ${progresso}%
-                      </div>
-                      <div class="flex-1 relative h-10 flex items-center bg-slate-50/30">
-                        ${mesesCabecalho.map(m => `
-                          <div style="left: ${m.leftPct}%;" class="absolute top-0 bottom-0 border-r border-slate-100 pointer-events-none"></div>
-                        `).join('')}
+            ` : `
+              <div class="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+                <div style="min-width: ${larguraTimelineMin + 420}px;">
+                  <div class="flex border-b border-slate-200 bg-slate-100/90 text-[10px] uppercase tracking-wider font-bold text-slate-600 select-none">
+                    <div class="w-64 sm:w-80 p-2.5 border-r border-slate-200 shrink-0">Iniciativa / Etapa</div>
+                    <div class="w-24 p-2.5 text-center border-r border-slate-200 shrink-0">Período</div>
+                    <div class="w-16 p-2.5 text-center border-r border-slate-200 shrink-0">Prog.</div>
+                    <div class="flex-1 relative h-9">
+                      ${mesesCabecalho.map(m => `
                         <div 
-                          style="left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;" 
-                          class="absolute z-10 h-6 rounded-md ${corBarra} text-white shadow-2xs flex items-center justify-between px-2 overflow-hidden select-none"
+                          style="left: ${m.leftPct}%; width: ${m.widthPct}%;" 
+                          class="absolute top-0 bottom-0 border-r border-slate-200/80 flex items-center justify-center font-mono text-[10px] font-semibold text-slate-600 truncate px-0.5"
                         >
-                          <div class="absolute inset-y-0 left-0 bg-white/20 pointer-events-none" style="width: ${progresso}%"></div>
-                          <span class="text-[10px] font-medium truncate relative z-10 hidden sm:inline">${this.ctrl.escapeHtml(it.titulo)}</span>
-                          <span class="text-[9px] font-mono font-bold relative z-10 ml-auto pl-1">${progresso}%</span>
+                          ${m.rotulo}
                         </div>
-                      </div>
+                      `).join('')}
+                      ${mostrarLinhaHoje ? `
+                        <div style="left: ${hojeLeftPct}%;" class="absolute top-0 bottom-0 border-l-2 border-rose-500 z-20 pointer-events-none" title="Hoje">
+                          <span class="absolute top-0.5 -translate-x-1/2 px-1 py-0.2 rounded bg-rose-600 text-white text-[8px] font-bold uppercase tracking-wider shadow-2xs">Hoje</span>
+                        </div>
+                      ` : ''}
                     </div>
+                  </div>
 
-                    <!-- Sub-linhas das Etapas (quando expandido) -->
-                    ${(isExpandido && temEtapas) ? etapas.map((etapa, idxEt) => {
-                      const subIni = parseISO(etapa.dataInicio || etapa.dataProgramada || it.prazoInicio, false) || obj.dIni;
-                      const subFim = parseISO(etapa.dataEntrega || etapa.dataProgramada || it.prazo, true) || subIni;
-                      const subTIni = subIni.getTime();
-                      const subTFim = subFim.getTime() >= subTIni ? subFim.getTime() : subTIni + 86400000;
+                  <div class="divide-y divide-slate-100 bg-white">
+                    ${todasProcessadas.map(obj => {
+                      const it = obj.item;
+                      const isSelecionado = obj.checado;
+                      if (!isSelecionado) return '';
 
-                      const sLeft = Math.max(0, Math.min(97, ((subTIni - dStart.getTime()) / rangeTotal) * 100));
-                      const sRight = Math.max(sLeft + 2.5, Math.min(100, ((subTFim - dStart.getTime()) / rangeTotal) * 100));
-                      const sWidth = Math.max(2.5, sRight - sLeft);
+                      const leftPct = Math.max(0, Math.min(97, ((obj.tIni - dStart.getTime()) / rangeTotal) * 100));
+                      const rightPct = Math.max(leftPct + 3, Math.min(100, ((obj.tFim - dStart.getTime()) / rangeTotal) * 100));
+                      const widthPct = Math.max(3, rightPct - leftPct);
+                      const progresso = Math.min(100, Math.max(0, parseInt(it.progresso, 10) || 0));
+                      const statusNorm = this.ctrl.normalizarStatus(it.status);
+                      const isConcluido = statusNorm === 'Concluído';
 
-                      const isEtConcluida = Boolean(etapa.concluida || (etapa.dataEntrega && String(etapa.dataEntrega).trim() !== ''));
-                      const corBarraSub = isEtConcluida ? 'bg-emerald-600' : 'bg-slate-400';
-                      const dtSubIni = this.ctrl.formatarDataBR(etapa.dataInicio || etapa.dataProgramada || '');
-                      const dtSubFim = this.ctrl.formatarDataBR(etapa.dataEntrega || etapa.dataProgramada || '');
+                      let corBarra = 'bg-blue-600';
+                      if (isConcluido) corBarra = 'bg-emerald-600';
+                      else if (statusNorm === 'Bloqueado') corBarra = 'bg-amber-500';
+                      else if (it.prioridade && it.prioridade.includes('P0')) corBarra = 'bg-rose-600';
+
+                      const dtIniStr = this.ctrl.formatarDataBR(it.prazoInicio || '');
+                      const dtFimStr = this.ctrl.formatarDataBR(it.prazo || '');
+
+                      const etapas = (it.etapasCiclo && Array.isArray(it.etapasCiclo) && it.etapasCiclo.length > 0)
+                        ? it.etapasCiclo
+                        : [];
+                      const temEtapas = etapas.length > 0;
+                      const isExpandido = this.etapasExpandidasGantt.has(String(it.id));
+                      const exibirTituloNaBarra = widthPct >= 14;
 
                       return `
-                        <div class="flex items-center text-xs bg-slate-50/60 border-b border-slate-100 hover:bg-slate-100/60 transition">
-                          <div class="w-64 sm:w-88 py-1.5 pl-8 pr-2.5 border-r border-slate-200 shrink-0 flex items-center gap-1.5 min-w-0">
-                            <i class="fa-solid fa-turn-down -rotate-90 text-slate-300 text-[10px] shrink-0"></i>
-                            <span class="px-1.5 py-0.2 rounded text-[9px] font-semibold border ${this.ctrl.obterEstiloEtapa(etapa.nome)} shrink-0">
-                              ${this.ctrl.escapeHtml(etapa.nome)}
+                        <!-- Linha Mestre da Iniciativa -->
+                        <div class="gantt-row flex items-center text-xs hover:bg-indigo-50/30 transition ${isExpandido ? 'bg-indigo-50/20' : 'bg-white'}">
+                          <div class="w-64 sm:w-80 px-2.5 py-2 border-r border-slate-200/80 shrink-0 flex items-center gap-2 min-w-0">
+                            ${temEtapas ? `
+                              <button 
+                                type="button" 
+                                onclick="app.visaoExecutivaComponent.toggleExpandirEtapasGantt('${this.ctrl.escapeAttrJs(it.id)}', event)"
+                                class="w-5 h-5 rounded-md hover:bg-indigo-100 text-slate-500 hover:text-indigo-700 transition inline-flex items-center justify-center shrink-0 cursor-pointer"
+                                title="${isExpandido ? 'Recolher etapas' : 'Expandir etapas'}"
+                              >
+                                <i class="fa-solid ${isExpandido ? 'fa-chevron-down text-indigo-600' : 'fa-chevron-right text-[10px]'}"></i>
+                              </button>
+                            ` : '<span class="w-5 shrink-0"></span>'}
+                            <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 shrink-0">
+                              #${this.ctrl.escapeHtml(it.id)}
                             </span>
-                            <span class="text-[11px] text-slate-700 truncate" title="${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}">
-                              ${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}
+                            <span class="font-semibold text-slate-900 truncate block text-[11px] flex-1" title="${this.ctrl.escapeHtml(it.titulo)}">
+                              ${this.ctrl.escapeHtml(it.titulo)}
                             </span>
+                            ${temEtapas ? `<span class="text-[9px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80 px-1.5 py-0.2 rounded-md shrink-0 whitespace-nowrap" title="${etapas.length} etapa(s)">${etapas.length} et.</span>` : ''}
                           </div>
-                          <div class="w-24 py-1.5 text-center font-mono text-[9px] text-slate-500 border-r border-slate-200 shrink-0 hidden sm:block">
-                            ${dtSubIni} - ${dtSubFim}
+                          <div class="w-24 px-1.5 py-2 text-center font-mono text-[10px] text-slate-600 border-r border-slate-200/80 shrink-0 leading-tight">
+                            <div>${dtIniStr}</div>
+                            <div class="text-slate-400">${dtFimStr}</div>
                           </div>
-                          <div class="w-16 py-1.5 text-center font-mono text-[10px] border-r border-slate-200 shrink-0">
-                            ${isEtConcluida ? '<span class="text-emerald-700 font-bold"><i class="fa-solid fa-check text-[9px]"></i></span>' : '<span class="text-slate-400">--</span>'}
+                          <div class="w-16 p-2 text-center font-mono text-[11px] font-bold border-r border-slate-200/80 shrink-0 ${isConcluido ? 'text-emerald-700' : 'text-slate-700'}">
+                            ${progresso}%
                           </div>
-                          <div class="flex-1 relative h-7 flex items-center bg-slate-50/10">
+                          <div class="flex-1 relative h-10 flex items-center">
                             ${mesesCabecalho.map(m => `
                               <div style="left: ${m.leftPct}%;" class="absolute top-0 bottom-0 border-r border-slate-100 pointer-events-none"></div>
                             `).join('')}
+                            ${mostrarLinhaHoje ? `
+                              <div style="left: ${hojeLeftPct}%;" class="absolute top-0 bottom-0 border-l border-dashed border-rose-400/80 z-20 pointer-events-none"></div>
+                            ` : ''}
                             <div 
-                              style="left: ${sLeft.toFixed(2)}%; width: ${sWidth.toFixed(2)}%;" 
-                              class="absolute z-10 h-4 rounded ${corBarraSub} text-white shadow-2xs flex items-center px-1.5 text-[9px] truncate"
-                              title="${this.ctrl.escapeHtml(etapa.nome)}: ${dtSubIni} até ${dtSubFim}"
+                              style="left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;" 
+                              class="absolute z-10 h-6 rounded-md ${corBarra} text-white shadow-xs flex items-center ${exibirTituloNaBarra ? 'justify-between px-2' : 'justify-center px-1'} overflow-hidden select-none"
+                              title="${this.ctrl.escapeHtml(it.titulo)} — ${dtIniStr} até ${dtFimStr} (${progresso}%)"
                             >
-                              <span class="truncate">${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}</span>
+                              <div class="absolute inset-y-0 left-0 bg-white/20 pointer-events-none" style="width: ${progresso}%"></div>
+                              ${exibirTituloNaBarra ? `<span class="text-[10px] font-medium truncate relative z-10 pr-1.5">${this.ctrl.escapeHtml(it.titulo)}</span>` : ''}
+                              <span class="text-[9px] font-mono font-bold relative z-10 shrink-0">${progresso}%</span>
                             </div>
                           </div>
                         </div>
+
+                        <!-- Sub-linhas das Etapas (quando expandido) -->
+                        ${(isExpandido && temEtapas) ? etapas.map((etapa) => {
+                          const subIni = parseISO(etapa.dataInicio || etapa.dataProgramada || it.prazoInicio, false) || obj.dIni;
+                          const subFim = parseISO(etapa.dataEntrega || etapa.dataProgramada || it.prazo, true) || subIni;
+                          const subTIni = subIni.getTime();
+                          const subTFim = subFim.getTime() >= subTIni ? subFim.getTime() : subTIni + 86400000;
+
+                          const sLeft = Math.max(0, Math.min(97, ((subTIni - dStart.getTime()) / rangeTotal) * 100));
+                          const sRight = Math.max(sLeft + 2.5, Math.min(100, ((subTFim - dStart.getTime()) / rangeTotal) * 100));
+                          const sWidth = Math.max(2.5, sRight - sLeft);
+
+                          const isEtConcluida = Boolean(etapa.concluida || (etapa.dataEntrega && String(etapa.dataEntrega).trim() !== ''));
+                          const dProgEt = parseISO(etapa.dataProgramada, false);
+                          const isEtAtrasada = !isEtConcluida && Boolean(dProgEt && dProgEt.getTime() < hojeMs);
+                          const corBarraSub = isEtConcluida ? 'bg-emerald-600' : (isEtAtrasada ? 'bg-rose-500' : 'bg-slate-400');
+                          const dtSubIni = this.ctrl.formatarDataBR(etapa.dataInicio || etapa.dataProgramada || '');
+                          const dtSubFim = this.ctrl.formatarDataBR(etapa.dataEntrega || etapa.dataProgramada || '');
+                          const mostrarLabelSub = sWidth >= 10;
+
+                          return `
+                            <div class="flex items-center text-xs ${isEtAtrasada ? 'bg-rose-50/35' : 'bg-slate-50/60'} hover:bg-slate-100/70 transition">
+                              <div class="w-64 sm:w-80 py-1.5 pl-8 pr-2.5 border-r border-slate-200/80 shrink-0 flex items-center gap-1.5 min-w-0">
+                                <span class="w-1.5 h-1.5 rounded-full ${isEtConcluida ? 'bg-emerald-500' : (isEtAtrasada ? 'bg-rose-500' : 'bg-slate-400')} shrink-0"></span>
+                                <span class="px-1.5 py-0.2 rounded text-[9px] font-semibold border ${this.ctrl.obterEstiloEtapa(etapa.nome)} shrink-0 whitespace-nowrap">
+                                  ${this.ctrl.escapeHtml(etapa.nome)}
+                                </span>
+                                <span class="text-[11px] text-slate-700 truncate" title="${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}${etapa.responsavel ? ' (' + this.ctrl.escapeHtml(etapa.responsavel) + ')' : ''}">
+                                  ${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}
+                                </span>
+                              </div>
+                              <div class="w-24 px-1.5 py-1.5 text-center font-mono text-[9px] ${isEtAtrasada ? 'text-rose-600 font-semibold' : 'text-slate-500'} border-r border-slate-200/80 shrink-0 leading-tight">
+                                <div>${dtSubIni}</div>
+                                <div class="${isEtAtrasada ? 'text-rose-500' : 'text-slate-400'}">${dtSubFim}</div>
+                              </div>
+                              <div class="w-16 py-1.5 text-center font-mono text-[10px] border-r border-slate-200/80 shrink-0">
+                                ${isEtConcluida
+                                  ? '<span class="text-emerald-600 font-bold" title="Concluída"><i class="fa-solid fa-circle-check text-[11px]"></i></span>'
+                                  : (isEtAtrasada
+                                    ? '<span class="text-rose-600 font-bold" title="Atrasada"><i class="fa-solid fa-clock text-[11px]"></i></span>'
+                                    : '<span class="text-slate-400" title="Pendente"><i class="fa-regular fa-circle text-[10px]"></i></span>')}
+                              </div>
+                              <div class="flex-1 relative h-8 flex items-center">
+                                ${mesesCabecalho.map(m => `
+                                  <div style="left: ${m.leftPct}%;" class="absolute top-0 bottom-0 border-r border-slate-100 pointer-events-none"></div>
+                                `).join('')}
+                                ${mostrarLinhaHoje ? `
+                                  <div style="left: ${hojeLeftPct}%;" class="absolute top-0 bottom-0 border-l border-dashed border-rose-400/80 z-20 pointer-events-none"></div>
+                                ` : ''}
+                                <div 
+                                  style="left: ${sLeft.toFixed(2)}%; width: ${sWidth.toFixed(2)}%;" 
+                                  class="absolute z-10 h-4 rounded ${corBarraSub} text-white shadow-2xs flex items-center px-1.5 text-[9px] overflow-hidden select-none"
+                                  title="${this.ctrl.escapeHtml(etapa.nome)}${etapa.titulo ? ' — ' + this.ctrl.escapeHtml(etapa.titulo) : ''}: ${dtSubIni} até ${dtSubFim}${etapa.responsavel ? ' • ' + this.ctrl.escapeHtml(etapa.responsavel) : ''}"
+                                >
+                                  ${mostrarLabelSub ? `<span class="truncate font-medium">${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}</span>` : ''}
+                                </div>
+                              </div>
+                            </div>
+                          `;
+                        }).join('') : ''}
                       `;
-                    }).join('') : ''}
-                  `;
-                }).join('')}
+                    }).join('')}
+                  </div>
+                </div>
               </div>
-            </div>
+            `}
           </div>
         `;
       } catch (e) {
@@ -1154,28 +1288,6 @@ class VisaoExecutivaComponent {
     this.renderizarApresentacao();
   }
 
-  salvarEdicaoProximosPassos(novoTexto, novoBulletsTexto) {
-    const textoLimpo = String(novoTexto || '').trim();
-    if (!textoLimpo) {
-      this.ctrl.exibirToast('O texto dos próximos passos não pode ser vazio.', 'erro');
-      return;
-    }
-    const bulletsLimpos = String(novoBulletsTexto || '')
-      .split('\n')
-      .map(linha => linha.replace(/^[-*•]\s*/, '').trim())
-      .filter(Boolean);
-
-    this.proximosPassosCustomizados = textoLimpo;
-    this.proximosBulletsCustomizados = bulletsLimpos;
-
-    this.salvarProximosPassosNoStorage(textoLimpo);
-    this.salvarProximosBulletsNoStorage(bulletsLimpos);
-
-    this.editandoProximosPassos = false;
-    this.renderizarApresentacao();
-    this.ctrl.exibirToast('Próximos passos e bullets salvos com sucesso!', 'sucesso');
-  }
-
   restaurarProximosPassosPadrao() {
     this.proximosPassosCustomizados = null;
     this.proximosBulletsCustomizados = null;
@@ -1364,7 +1476,7 @@ class VisaoExecutivaComponent {
     const headerSub = document.getElementById('subtituloModalVisaoExecutiva');
     if (!container) return;
     if (headerSub) {
-      headerSub.innerText = 'Selecione a Cadeia de Valor, as frentes, o status do Gantt e o modelo visual de apresentação';
+      headerSub.innerText = 'Selecione as Cadeias de Valor, o status do Gantt, o período e as frentes para gerar a Visão Executiva';
     }
     const listaMacros = this.obterListaCadeiasDeValor();
     const listaStatus = this.obterListaStatusConfigurados();
@@ -1376,7 +1488,9 @@ class VisaoExecutivaComponent {
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2">
-                <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs shadow-2xs">1</span>
+                <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs shadow-2xs">
+                  <i class="fa-solid fa-sliders text-[11px]"></i>
+                </span>
                 <span>Cadeia de Valor, Frentes & Filtros</span>
               </h4>
               <p class="text-[11px] text-slate-500 mt-0.5">O filtro de status reflete no Slide 2 (Gantt) sem alterar os indicadores globais do Slide 1</p>
@@ -1386,60 +1500,23 @@ class VisaoExecutivaComponent {
             </span>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80">
-            <!-- 1. Cadeia de Valor (4 Colunas) -->
-            <div class="sm:col-span-4">
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1">
-                <i class="fa-solid fa-diagram-project text-indigo-600 mr-1"></i> Cadeia de Valor:
-              </label>
-              <select 
-                id="selFiltroMacroVisaoExecutiva" 
-                onchange="app.visaoExecutivaComponent.aoMudarFiltroMacro(this.value)"
-                class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 cursor-pointer shadow-2xs transition"
-              >
-                <option value="">Todas as Cadeias de Valor</option>
-                ${listaMacros.map(m => `
-                  <option value="${this.ctrl.escapeHtml(m)}" ${m.toLowerCase() === this.filtroMacroCadeia.toLowerCase() ? 'selected' : ''}>
-                    ${this.ctrl.escapeHtml(m)}
-                  </option>
-                `).join('')}
-              </select>
-            </div>
-
-            <!-- 2. Filtro de Status (4 Colunas) -->
-            <div class="sm:col-span-4">
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1">
-                <i class="fa-solid fa-layer-group text-emerald-600 mr-1"></i> Status (Slide 2 Gantt):
-              </label>
-              <select 
-                id="selFiltroStatusVisaoExecutiva" 
-                onchange="app.visaoExecutivaComponent.aoMudarFiltroStatus(this.value)"
-                class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer shadow-2xs transition"
-              >
-                <option value="">Todos os Status</option>
-                ${listaStatus.map(st => `
-                  <option value="${this.ctrl.escapeHtml(st)}" ${st.toLowerCase() === this.filtroStatusExec.toLowerCase() ? 'selected' : ''}>
-                    ${this.ctrl.escapeHtml(st)}
-                  </option>
-                `).join('')}
-              </select>
-            </div>
-
-            <!-- 3. Filtro de Período com Datas Folgadas (4 Colunas) -->
-            <div class="sm:col-span-4">
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center justify-between">
-                <span><i class="fa-regular fa-calendar text-slate-500 mr-1"></i> Período:</span>
+          <div class="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80 space-y-4">
+            <!-- 1. Filtro de Período -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
+              <div class="flex items-center gap-2">
+                <i class="fa-regular fa-calendar text-slate-500 text-xs"></i>
+                <span class="text-xs font-semibold text-slate-700">Período:</span>
                 ${(this.filtroDataInicioExec || this.filtroDataFimExec) ? `
-                  <button type="button" onclick="app.visaoExecutivaComponent.limparFiltroDatasExec()" class="text-[10px] text-rose-600 hover:underline cursor-pointer">Limpar</button>
+                  <button type="button" onclick="app.visaoExecutivaComponent.limparFiltroDatasExec()" class="text-[10px] text-rose-600 hover:underline font-medium cursor-pointer">Limpar datas</button>
                 ` : ''}
-              </label>
+              </div>
               <div class="flex items-center gap-1.5">
                 <input 
                   type="date" 
                   id="filtroDataInicioExec" 
                   value="${this.filtroDataInicioExec}" 
                   onchange="app.visaoExecutivaComponent.aoMudarDataInicio(this.value)"
-                  class="w-1/2 px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none font-mono text-slate-700 shadow-2xs focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                  class="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none font-mono text-slate-700 shadow-2xs focus:ring-1 focus:ring-indigo-500 cursor-pointer"
                   title="Data Início"
                 >
                 <span class="text-slate-400 text-[11px] select-none">até</span>
@@ -1448,9 +1525,115 @@ class VisaoExecutivaComponent {
                   id="filtroDataFimExec" 
                   value="${this.filtroDataFimExec}" 
                   onchange="app.visaoExecutivaComponent.aoMudarDataFim(this.value)"
-                  class="w-1/2 px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none font-mono text-slate-700 shadow-2xs focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                  class="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none font-mono text-slate-700 shadow-2xs focus:ring-1 focus:ring-indigo-500 cursor-pointer"
                   title="Data Fim"
                 >
+              </div>
+            </div>
+
+            <!-- 2. Multiseleção: Cadeia de Valor -->
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                  <i class="fa-solid fa-diagram-project text-indigo-600 text-[11px]"></i>
+                  <span>Cadeia de Valor:</span>
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700">
+                    ${this.macrosSelecionadas.size}/${listaMacros.length}
+                  </span>
+                </span>
+                <div class="flex items-center gap-1.5">
+                  <button 
+                    type="button" 
+                    onclick="app.visaoExecutivaComponent.selecionarTodasMacros(true)" 
+                    class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-[11px] font-semibold text-indigo-700 transition active:scale-95 shadow-2xs cursor-pointer"
+                  >
+                    Marcar Todas
+                  </button>
+                  <button 
+                    type="button" 
+                    onclick="app.visaoExecutivaComponent.selecionarTodasMacros(false)" 
+                    class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-[11px] font-medium text-slate-600 transition active:scale-95 shadow-2xs cursor-pointer"
+                  >
+                    Limpar
+                  </button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-40 overflow-y-auto pr-1">
+                ${listaMacros.map(m => {
+                  const checado = this.macrosSelecionadas.has(m);
+                  const qtd = this.obterQtdItensPorMacro(m);
+                  return `
+                    <label class="flex items-center justify-between p-2 rounded-xl border ${checado ? 'border-indigo-300 bg-indigo-50/40 ring-1 ring-indigo-200' : 'border-slate-200 bg-white hover:bg-slate-50'} cursor-pointer select-none transition">
+                      <span class="flex items-center gap-2 min-w-0 flex-1">
+                        <input 
+                          type="checkbox" 
+                          value="${this.ctrl.escapeAttrJs(m)}" 
+                          ${checado ? 'checked' : ''} 
+                          onchange="app.visaoExecutivaComponent.aoAlternarMacro('${this.ctrl.escapeAttrJs(m)}', this.checked)"
+                          class="rounded text-indigo-600 focus:ring-0 cursor-pointer h-4 w-4 shrink-0"
+                        >
+                        <span class="text-xs font-semibold text-slate-800 truncate">${this.ctrl.escapeHtml(m)}</span>
+                      </span>
+                      <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 shrink-0 ml-1.5">
+                        ${qtd}
+                      </span>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- 3. Multiseleção: Status (Slide 2 Gantt) -->
+            <div class="space-y-2 pt-3 border-t border-slate-200/70">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                  <i class="fa-solid fa-layer-group text-emerald-600 text-[11px]"></i>
+                  <span>Status (Slide 2 Gantt):</span>
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
+                    ${this.statusSelecionadosExec.size}/${listaStatus.length}
+                  </span>
+                </span>
+                <div class="flex items-center gap-1.5">
+                  <button 
+                    type="button" 
+                    onclick="app.visaoExecutivaComponent.selecionarTodosStatusExec(true)" 
+                    class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-[11px] font-semibold text-emerald-700 transition active:scale-95 shadow-2xs cursor-pointer"
+                  >
+                    Marcar Todos
+                  </button>
+                  <button 
+                    type="button" 
+                    onclick="app.visaoExecutivaComponent.selecionarTodosStatusExec(false)" 
+                    class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-[11px] font-medium text-slate-600 transition active:scale-95 shadow-2xs cursor-pointer"
+                  >
+                    Limpar
+                  </button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-40 overflow-y-auto pr-1">
+                ${listaStatus.map(st => {
+                  const checado = this.statusSelecionadosExec.has(st);
+                  const qtd = this.obterQtdItensPorStatus(st);
+                  const dotCor = this.obterEstiloDotStatusExec(st);
+                  return `
+                    <label class="flex items-center justify-between p-2 rounded-xl border ${checado ? 'border-emerald-300 bg-emerald-50/40 ring-1 ring-emerald-200' : 'border-slate-200 bg-white hover:bg-slate-50'} cursor-pointer select-none transition">
+                      <span class="flex items-center gap-2 min-w-0 flex-1">
+                        <input 
+                          type="checkbox" 
+                          value="${this.ctrl.escapeAttrJs(st)}" 
+                          ${checado ? 'checked' : ''} 
+                          onchange="app.visaoExecutivaComponent.aoAlternarStatusExec('${this.ctrl.escapeAttrJs(st)}', this.checked)"
+                          class="rounded text-emerald-600 focus:ring-0 cursor-pointer h-4 w-4 shrink-0"
+                        >
+                        <span class="w-2 h-2 rounded-full ${dotCor} shrink-0"></span>
+                        <span class="text-xs font-semibold text-slate-800 truncate">${this.ctrl.escapeHtml(st)}</span>
+                      </span>
+                      <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 shrink-0 ml-1.5">
+                        ${qtd}
+                      </span>
+                    </label>
+                  `;
+                }).join('')}
               </div>
             </div>
           </div>
@@ -1532,58 +1715,6 @@ class VisaoExecutivaComponent {
           </div>
         </div>
 
-        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3">
-          <div>
-            <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs shadow-2xs">2</span>
-              <span>Escolha o Formato da Apresentação</span>
-            </h4>
-            <p class="text-[11px] text-slate-500 mt-0.5">Selecione o formato para a reunião ou diretoria</p>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-            <div 
-              onclick="app.visaoExecutivaComponent.selecionarModelo('modeloA')"
-              class="border-2 rounded-2xl p-4 cursor-pointer transition select-none flex flex-col justify-between ${this.modeloSelecionado === 'modeloA' ? 'border-indigo-600 bg-indigo-50/30 ring-2 ring-indigo-500/10' : 'border-slate-200 hover:border-slate-300 bg-white'}"
-            >
-              <div class="space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 font-bold text-xs">
-                    <i class="fa-solid fa-film"></i> Modelo A
-                  </span>
-                  <span class="w-4 h-4 rounded-full border-2 ${this.modeloSelecionado === 'modeloA' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'} flex items-center justify-center">
-                    ${this.modeloSelecionado === 'modeloA' ? '<span class="w-1.5 h-1.5 rounded-full bg-white"></span>' : ''}
-                  </span>
-                </div>
-                <h5 class="font-bold text-slate-900 text-sm">Apresentação de Slides (Slide-by-Slide)</h5>
-                <p class="text-xs text-slate-500 leading-relaxed">
-                  Ideal para <strong>projeção e reuniões</strong>. Apresenta o consolidado e permite navegar individualmente por cada frente selecionada.
-                </p>
-              </div>
-            </div>
-
-            <div 
-              onclick="app.visaoExecutivaComponent.selecionarModelo('modeloB')"
-              class="border-2 rounded-2xl p-4 cursor-pointer transition select-none flex flex-col justify-between ${this.modeloSelecionado === 'modeloB' ? 'border-indigo-600 bg-indigo-50/30 ring-2 ring-indigo-500/10' : 'border-slate-200 hover:border-slate-300 bg-white'}"
-            >
-              <div class="space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-xs">
-                    <i class="fa-solid fa-file-invoice"></i> Modelo B (Executivo RAG + Gantt)
-                  </span>
-                  <span class="w-4 h-4 rounded-full border-2 ${this.modeloSelecionado === 'modeloB' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'} flex items-center justify-center">
-                    ${this.modeloSelecionado === 'modeloB' ? '<span class="w-1.5 h-1.5 rounded-full bg-white"></span>' : ''}
-                  </span>
-                </div>
-                <h5 class="font-bold text-slate-900 text-sm">Status Report com 2 Slides (RAG & Gantt)</h5>
-                <p class="text-xs text-slate-500 leading-relaxed">
-                  Slide 1 com síntese RAG e realizações + Slide 2 com cronograma de Gantt das atividades. Exportação em PDF de 2 páginas.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <div class="flex items-center justify-between pt-2">
           <span class="text-xs text-slate-500">
             <strong class="text-slate-800 font-mono">${frentesAtivas.length}</strong> frente(s) selecionada(s)
@@ -1603,29 +1734,97 @@ class VisaoExecutivaComponent {
 
   aoMudarFiltroMacro(novoValor) {
     this.filtroMacroCadeia = novoValor;
-    const frentesDaMacro = this.obterFrentesPorMacro(novoValor);
+    if (!novoValor) {
+      this.macrosSelecionadas = new Set(this.obterListaCadeiasDeValor());
+    } else {
+      this.macrosSelecionadas = new Set([novoValor]);
+    }
+    const frentesDaMacro = this.obterFrentesPorMacro();
     this.cadeiasSelecionadas = new Set(frentesDaMacro);
     this.renderizarTelaSelecao();
   }
 
-  aoMudarFiltroStatus(novoStatus) {
-    this.filtroStatusExec = novoStatus;
+  aoAlternarMacro(macroNome, checado) {
+    if (checado) {
+      this.macrosSelecionadas.add(macroNome);
+      const frentesDestaMacro = this.obterFrentesPorMacro(macroNome);
+      frentesDestaMacro.forEach(f => this.cadeiasSelecionadas.add(f));
+    } else {
+      this.macrosSelecionadas.delete(macroNome);
+      const frentesAindaValidas = new Set(this.obterFrentesPorMacro());
+      for (const f of [...this.cadeiasSelecionadas]) {
+        if (!frentesAindaValidas.has(f)) {
+          this.cadeiasSelecionadas.delete(f);
+        }
+      }
+    }
+    this.renderizarTelaSelecao();
+  }
+
+  selecionarTodasMacros(marcar) {
+    if (marcar) {
+      this.macrosSelecionadas = new Set(this.obterListaCadeiasDeValor());
+      this.cadeiasSelecionadas = new Set(this.obterFrentesPorMacro());
+    } else {
+      this.macrosSelecionadas.clear();
+      this.cadeiasSelecionadas.clear();
+    }
+    this.renderizarTelaSelecao();
+  }
+
+  _atualizarApresentacaoAposFiltroStatus() {
     if (this.emModoApresentacao) {
-      if (this.modeloSelecionado === 'modeloB') {
-        const containerGantt = document.getElementById('slide2CronogramaGantt');
-        if (containerGantt) {
-          containerGantt.innerHTML = this.gerarHtmlGantt(this.obterItensSelecionados(false));
-        }
-        const containerGanttDet = document.getElementById('slide3CronogramaGanttDetalhado');
-        if (containerGanttDet) {
-          containerGanttDet.innerHTML = this.gerarHtmlGanttDetalhado(this.obterItensSelecionados(false));
-        }
-      } else {
-        this.renderizarApresentacao();
+      const lblStatusRapido = document.getElementById('lblStatusRapidoExec');
+      if (lblStatusRapido) lblStatusRapido.innerText = this.obterRotuloStatusSelecionados();
+      const containerGantt = document.getElementById('slide2CronogramaGantt');
+      if (containerGantt) {
+        containerGantt.innerHTML = this.gerarHtmlGantt(this.obterItensSelecionados(false));
+      }
+      const containerGanttDet = document.getElementById('slide3CronogramaGanttDetalhado');
+      if (containerGanttDet) {
+        containerGanttDet.innerHTML = this.gerarHtmlGanttDetalhado(this.obterItensSelecionados(false));
       }
     } else {
       this.renderizarTelaSelecao();
     }
+  }
+
+  aoMudarFiltroStatus(novoStatus) {
+    this.filtroStatusExec = novoStatus;
+    if (!novoStatus) {
+      this.statusSelecionadosExec = new Set(this.obterListaStatusConfigurados());
+    } else {
+      this.statusSelecionadosExec = new Set([novoStatus]);
+    }
+    this._atualizarApresentacaoAposFiltroStatus();
+  }
+
+  aoAlternarStatusExec(statusNome, checado) {
+    if (checado) {
+      this.statusSelecionadosExec.add(statusNome);
+    } else {
+      this.statusSelecionadosExec.delete(statusNome);
+    }
+    this._atualizarApresentacaoAposFiltroStatus();
+  }
+
+  selecionarTodosStatusExec(marcar) {
+    if (marcar) {
+      this.statusSelecionadosExec = new Set(this.obterListaStatusConfigurados());
+    } else {
+      this.statusSelecionadosExec.clear();
+    }
+    if (this.emModoApresentacao) {
+      document.querySelectorAll('.chk-status-rapido-exec').forEach(chk => {
+        chk.checked = marcar;
+      });
+    }
+    this._atualizarApresentacaoAposFiltroStatus();
+  }
+
+  toggleDropdownStatusRapidoExec(event) {
+    if (event) event.stopPropagation();
+    document.getElementById('dropdownStatusRapidoExec')?.classList.toggle('hidden');
   }
 
   aoMudarDataInicio(valor) {
@@ -1677,7 +1876,7 @@ class VisaoExecutivaComponent {
 
   selecionarTodasCadeias(marcar) {
     if (marcar) {
-      this.cadeiasSelecionadas = new Set(this.obterFrentesPorMacro(this.filtroMacroCadeia));
+      this.cadeiasSelecionadas = new Set(this.obterFrentesPorMacro());
     } else {
       this.cadeiasSelecionadas.clear();
     }
@@ -1691,23 +1890,22 @@ class VisaoExecutivaComponent {
 
   gerar() {
     try {
-      let frentesAtivas = this.obterFrentesAtivasNaApresentacao();
-      if (!frentesAtivas || frentesAtivas.length === 0) {
-        const todas = this.obterListaTodasFrentes();
-        this.cadeiasSelecionadas = new Set(todas);
-        frentesAtivas = todas;
+      if (!this.macrosSelecionadas || this.macrosSelecionadas.size === 0) {
+        if (this.ctrl && typeof this.ctrl.exibirToast === 'function') {
+          this.ctrl.exibirToast('Selecione ao menos uma Cadeia de Valor para gerar a visão.', 'info');
+        }
+        return;
       }
+      const frentesAtivas = this.obterFrentesAtivasNaApresentacao();
       if (!frentesAtivas || frentesAtivas.length === 0) {
         if (this.ctrl && typeof this.ctrl.exibirToast === 'function') {
-          this.ctrl.exibirToast('Nenhuma frente com atividades encontrada para gerar a visão.', 'info');
+          this.ctrl.exibirToast('Selecione ao menos uma frente do portfólio para gerar a visão.', 'info');
         }
         return;
       }
 
-      const itensIniciais = this.obterItensSelecionados(false);
-      if (this.atividadesGanttSelecionadas.size === 0) {
-        this.atividadesGanttSelecionadas = new Set(itensIniciais.map(x => String(x.id)));
-      }
+      const itensIniciais = this.obterItensSelecionados(true);
+      this.atividadesGanttSelecionadas = new Set(itensIniciais.map(x => String(x.id)));
 
       this.emModoApresentacao = true;
       this.abaSlideB = 1;
@@ -1773,11 +1971,7 @@ class VisaoExecutivaComponent {
     const container = document.getElementById('conteudoCorpoVisaoExecutiva');
     const headerSub = document.getElementById('subtituloModalVisaoExecutiva');
     if (!container) return;
-    if (this.modeloSelecionado === 'modeloA') {
-      this.renderizarModeloSlides(container, headerSub);
-    } else {
-      this.renderizarModeloStatusReport(container, headerSub);
-    }
+    this.renderizarModeloStatusReport(container, headerSub);
   }
 
   gerarHtmlGantt(itens) {
@@ -1875,136 +2069,162 @@ class VisaoExecutivaComponent {
         cursor.setMonth(cursor.getMonth() + 1);
       }
 
+      const hojeMs = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
+      const mostrarLinhaHoje = hojeMs >= dStart.getTime() && hojeMs <= dEnd.getTime();
+      const hojeLeftPct = mostrarLinhaHoje
+        ? Math.max(0, Math.min(100, ((hojeMs - dStart.getTime()) / rangeTotal) * 100)).toFixed(2)
+        : null;
+      const larguraTimelineMin = Math.max(360, mesesCabecalho.length * 56);
+
       return `
-        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-card space-y-4">
-          <div class="flex flex-wrap items-center justify-between border-b border-slate-100 pb-3 gap-2">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-card space-y-4">
+          <div class="flex flex-wrap items-center justify-between border-b border-slate-100 pb-3 gap-2.5">
             <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-xs shadow-xs">
+              <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-xs shadow-xs shrink-0">
                 <i class="fa-solid fa-timeline"></i>
               </div>
               <div>
                 <h4 class="font-bold text-sm text-slate-900 leading-tight">Cronograma Executivo (Gráfico de Gantt)</h4>
                 <p class="text-[11px] text-slate-500">
-                  Exibindo <strong>${itensAtivos.length} de ${todasProcessadas.length} iniciativas</strong> selecionadas
+                  Exibindo <strong>${itensAtivos.length} de ${todasProcessadas.length}</strong> iniciativa(s) selecionada(s)
                 </p>
               </div>
             </div>
-            <div class="flex items-center flex-wrap gap-2.5">
+            <div class="flex items-center flex-wrap gap-2">
               <div class="gantt-selection-controls flex items-center gap-1.5 bg-slate-100 border border-slate-200 px-2 py-1 rounded-xl text-[11px]">
-                <span class="text-slate-500 font-semibold mr-1">Exibir no Gantt:</span>
+                <span class="text-slate-500 font-semibold mr-0.5">Exibir:</span>
                 <button 
                   type="button" 
                   onclick="app.visaoExecutivaComponent.selecionarTodasAtividadesGantt(true)" 
-                  class="px-2 py-0.5 bg-white hover:bg-slate-50 border border-slate-200 rounded text-indigo-700 font-semibold transition active:scale-95 shadow-2xs"
+                  class="px-2 py-0.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-md text-indigo-700 font-semibold transition active:scale-95 shadow-2xs cursor-pointer"
                 >
                   Todas
                 </button>
                 <button 
                   type="button" 
                   onclick="app.visaoExecutivaComponent.selecionarTodasAtividadesGantt(false)" 
-                  class="px-2 py-0.5 bg-white hover:bg-slate-50 border border-slate-200 rounded text-slate-600 font-medium transition active:scale-95 shadow-2xs"
+                  class="px-2 py-0.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-md text-slate-600 font-medium transition active:scale-95 shadow-2xs cursor-pointer"
                 >
                   Limpar
                 </button>
               </div>
-              <div class="flex items-center flex-wrap gap-2 text-[10px] font-medium text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl">
-                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-emerald-600"></span> Concluído</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-blue-600"></span> Em Andamento</span>
-                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-rose-600"></span> P0 Crítica</span>
+              <div class="flex items-center flex-wrap gap-2.5 text-[10px] font-medium text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl">
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-emerald-600"></span> Concluído</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-blue-600"></span> Em Andamento</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-amber-500"></span> Bloqueado</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-rose-600"></span> P0 Crítica</span>
+                ${mostrarLinhaHoje ? '<span class="inline-flex items-center gap-1 text-rose-600 font-semibold"><span class="w-0.5 h-2.5 bg-rose-500 inline-block"></span> Hoje</span>' : ''}
               </div>
             </div>
           </div>
 
-          <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50">
-            <div class="flex border-b border-slate-200 bg-slate-100/90 text-[11px] font-semibold text-slate-700 select-none">
-              <div class="w-56 sm:w-80 p-2.5 border-r border-slate-200 shrink-0 flex items-center gap-2">
-                <span class="gantt-checkbox-col w-4"></span>
-                <span>Iniciativa / Atividade</span>
+          <div class="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+            <div style="min-width: ${larguraTimelineMin + 420}px;">
+              <div class="flex border-b border-slate-200 bg-slate-100/90 text-[10px] uppercase tracking-wider font-bold text-slate-600 select-none">
+                <div class="w-64 sm:w-80 p-2.5 border-r border-slate-200 shrink-0 flex items-center gap-2">
+                  <span class="gantt-checkbox-col w-4"></span>
+                  <span>Iniciativa / Atividade</span>
+                </div>
+                <div class="w-24 p-2.5 text-center border-r border-slate-200 shrink-0">Período</div>
+                <div class="w-16 p-2.5 text-center border-r border-slate-200 shrink-0">Prog.</div>
+                <div class="flex-1 relative h-9">
+                  ${mesesCabecalho.map(m => `
+                    <div 
+                      style="left: ${m.leftPct}%; width: ${m.widthPct}%;" 
+                      class="absolute top-0 bottom-0 border-r border-slate-200/80 flex items-center justify-center font-mono text-[10px] font-semibold text-slate-600 truncate px-0.5"
+                    >
+                      ${m.rotulo}
+                    </div>
+                  `).join('')}
+                  ${mostrarLinhaHoje ? `
+                    <div style="left: ${hojeLeftPct}%;" class="absolute top-0 bottom-0 border-l-2 border-rose-500 z-20 pointer-events-none" title="Hoje">
+                      <span class="absolute top-0.5 -translate-x-1/2 px-1 py-0.2 rounded bg-rose-600 text-white text-[8px] font-bold uppercase tracking-wider shadow-2xs">Hoje</span>
+                    </div>
+                  ` : ''}
+                </div>
               </div>
-              <div class="w-24 p-2.5 text-center border-r border-slate-200 shrink-0 hidden sm:block">Período</div>
-              <div class="w-16 p-2.5 text-center border-r border-slate-200 shrink-0">Progresso</div>
-              <div class="flex-1 relative h-9">
-                ${mesesCabecalho.map(m => `
-                  <div 
-                    style="left: ${m.leftPct}%; width: ${m.widthPct}%;" 
-                    class="absolute top-0 bottom-0 border-r border-slate-200/80 flex items-center justify-center font-mono text-[10px] text-slate-600 truncate px-0.5"
-                  >
-                    ${m.rotulo}
-                  </div>
-                `).join('')}
-              </div>
-            </div>
 
-            <div class="divide-y divide-slate-200/80 bg-white">
-              ${todasProcessadas.map(obj => {
-                const it = obj.item;
-                const isSelecionado = obj.checado;
-                const leftPct = Math.max(0, Math.min(97, ((obj.tIni - dStart.getTime()) / rangeTotal) * 100));
-                const rightPct = Math.max(leftPct + 3, Math.min(100, ((obj.tFim - dStart.getTime()) / rangeTotal) * 100));
-                const widthPct = Math.max(3, rightPct - leftPct);
-                const progresso = Math.min(100, Math.max(0, parseInt(it.progresso, 10) || 0));
-                const isConcluido = this.ctrl.normalizarStatus(it.status) === 'Concluído';
-                let corBarra = 'bg-blue-600';
-                if (isConcluido) corBarra = 'bg-emerald-600';
-                else if (it.status === 'Bloqueado') corBarra = 'bg-rose-500';
-                else if (it.prioridade && it.prioridade.includes('P0')) corBarra = 'bg-rose-600';
-                const dtIniStr = this.ctrl.formatarDataBR(it.prazoInicio || '');
-                const dtFimStr = this.ctrl.formatarDataBR(it.prazo || '');
-                return `
-                  <div class="gantt-row flex items-center text-xs hover:bg-slate-50/80 transition ${!isSelecionado ? 'opacity-40 bg-slate-50/30' : ''}" data-id="${this.ctrl.escapeAttrJs(it.id)}">
-                    <!-- Checkbox de Seleção + Identificação (Apenas Atividade) -->
-                    <div class="w-56 sm:w-80 p-2.5 border-r border-slate-200 shrink-0 flex items-center gap-2 min-w-0">
-                      <input 
-                        type="checkbox" 
-                        ${isSelecionado ? 'checked' : ''} 
-                        onchange="app.visaoExecutivaComponent.alternarAtividadeGantt('${this.ctrl.escapeAttrJs(it.id)}', this.checked)"
-                        class="gantt-checkbox rounded text-indigo-600 focus:ring-0 cursor-pointer h-3.5 w-3.5 shrink-0"
-                        title="Marcar/desmarcar para exibição no Gantt"
-                      >
-                      <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 shrink-0">
-                        #${this.ctrl.escapeHtml(it.id)}
-                      </span>
-                      <div class="min-w-0 flex-1">
-                        <span class="font-medium text-slate-900 truncate block text-[11px]" title="${this.ctrl.escapeHtml(it.titulo)}">
-                          ${this.ctrl.escapeHtml(it.titulo)}
-                        </span>
-                      </div>
-                    </div>
-                    <!-- Período -->
-                    <div class="w-24 p-2 text-center font-mono text-[10px] text-slate-500 border-r border-slate-200 shrink-0 hidden sm:block">
-                      <div>${dtIniStr}</div>
-                      <div class="text-slate-400">até ${dtFimStr}</div>
-                    </div>
-                    <!-- Progresso -->
-                    <div class="w-16 p-2 text-center font-mono text-[11px] font-semibold border-r border-slate-200 shrink-0 ${isConcluido ? 'text-emerald-700' : 'text-slate-700'}">
-                      ${progresso}%
-                    </div>
-                    <!-- Linha Temporal / Barra de Gantt -->
-                    <div class="flex-1 relative h-10 flex items-center bg-slate-50/30">
-                      ${mesesCabecalho.map(m => `
-                        <div style="left: ${m.leftPct}%;" class="absolute top-0 bottom-0 border-r border-slate-100 pointer-events-none"></div>
-                      `).join('')}
-                      ${isSelecionado ? `
-                        <div 
-                          style="left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;" 
-                          class="absolute z-10 h-6 rounded-md ${corBarra} text-white shadow-2xs flex items-center justify-between px-2 overflow-hidden select-none"
-                          title="${this.ctrl.escapeHtml(it.titulo)}: ${dtIniStr} até ${dtFimStr} (${progresso}%)"
+              <div class="divide-y divide-slate-100 bg-white">
+                ${todasProcessadas.map((obj, idxRow) => {
+                  const it = obj.item;
+                  const isSelecionado = obj.checado;
+                  const leftPct = Math.max(0, Math.min(97, ((obj.tIni - dStart.getTime()) / rangeTotal) * 100));
+                  const rightPct = Math.max(leftPct + 3, Math.min(100, ((obj.tFim - dStart.getTime()) / rangeTotal) * 100));
+                  const widthPct = Math.max(3, rightPct - leftPct);
+                  const progresso = Math.min(100, Math.max(0, parseInt(it.progresso, 10) || 0));
+                  const statusNorm = this.ctrl.normalizarStatus(it.status);
+                  const isConcluido = statusNorm === 'Concluído';
+                  let corBarra = 'bg-blue-600';
+                  if (isConcluido) corBarra = 'bg-emerald-600';
+                  else if (statusNorm === 'Bloqueado') corBarra = 'bg-amber-500';
+                  else if (it.prioridade && it.prioridade.includes('P0')) corBarra = 'bg-rose-600';
+                  const dtIniStr = this.ctrl.formatarDataBR(it.prazoInicio || '');
+                  const dtFimStr = this.ctrl.formatarDataBR(it.prazo || '');
+                  const exibirTituloNaBarra = widthPct >= 14;
+                  const zebraClass = idxRow % 2 === 1 ? 'bg-slate-50/40' : 'bg-white';
+
+                  return `
+                    <div class="gantt-row flex items-center text-xs ${zebraClass} hover:bg-indigo-50/30 transition ${!isSelecionado ? 'opacity-45' : ''}" data-id="${this.ctrl.escapeAttrJs(it.id)}">
+                      <!-- Checkbox + Identificação -->
+                      <div class="w-64 sm:w-80 px-2.5 py-2 border-r border-slate-200/80 shrink-0 flex items-center gap-2 min-w-0">
+                        <input 
+                          type="checkbox" 
+                          ${isSelecionado ? 'checked' : ''} 
+                          onchange="app.visaoExecutivaComponent.alternarAtividadeGantt('${this.ctrl.escapeAttrJs(it.id)}', this.checked)"
+                          class="gantt-checkbox rounded text-indigo-600 focus:ring-0 cursor-pointer h-3.5 w-3.5 shrink-0"
+                          title="Marcar/desmarcar para exibição no Gantt"
                         >
-                          <div class="absolute inset-y-0 left-0 bg-white/20 pointer-events-none" style="width: ${progresso}%"></div>
-                          <span class="text-[10px] font-medium truncate relative z-10 hidden sm:inline">
+                        <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 shrink-0">
+                          #${this.ctrl.escapeHtml(it.id)}
+                        </span>
+                        <div class="min-w-0 flex-1">
+                          <span class="font-semibold text-slate-800 truncate block text-[11px]" title="${this.ctrl.escapeHtml(it.titulo)}">
                             ${this.ctrl.escapeHtml(it.titulo)}
                           </span>
-                          <span class="text-[9px] font-mono font-bold relative z-10 ml-auto pl-1">
-                            ${progresso}%
-                          </span>
+                          <span class="text-[10px] text-slate-400 truncate block">${this.ctrl.escapeHtml(it.cadeiaValor || '')}${it.responsavel ? ' • ' + this.ctrl.escapeHtml(it.responsavel) : ''}</span>
                         </div>
-                      ` : `
-                        <span class="text-[10px] text-slate-400 italic px-3 select-none">Ocultada da apresentação executiva</span>
-                      `}
+                      </div>
+                      <!-- Período -->
+                      <div class="w-24 px-1.5 py-2 text-center font-mono text-[10px] text-slate-600 border-r border-slate-200/80 shrink-0 leading-tight">
+                        <div>${dtIniStr}</div>
+                        <div class="text-slate-400">${dtFimStr}</div>
+                      </div>
+                      <!-- Progresso -->
+                      <div class="w-16 p-2 text-center font-mono text-[11px] font-bold border-r border-slate-200/80 shrink-0 ${isConcluido ? 'text-emerald-700' : 'text-slate-700'}">
+                        ${progresso}%
+                      </div>
+                      <!-- Linha Temporal / Barra de Gantt -->
+                      <div class="flex-1 relative h-11 flex items-center">
+                        ${mesesCabecalho.map(m => `
+                          <div style="left: ${m.leftPct}%;" class="absolute top-0 bottom-0 border-r border-slate-100 pointer-events-none"></div>
+                        `).join('')}
+                        ${mostrarLinhaHoje ? `
+                          <div style="left: ${hojeLeftPct}%;" class="absolute top-0 bottom-0 border-l border-dashed border-rose-400/80 z-20 pointer-events-none"></div>
+                        ` : ''}
+                        ${isSelecionado ? `
+                          <div 
+                            style="left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;" 
+                            class="absolute z-10 h-6 rounded-md ${corBarra} text-white shadow-xs flex items-center ${exibirTituloNaBarra ? 'justify-between px-2' : 'justify-center px-1'} overflow-hidden select-none"
+                            title="${this.ctrl.escapeHtml(it.titulo)} (${statusNorm}) — ${dtIniStr} até ${dtFimStr} (${progresso}%)"
+                          >
+                            <div class="absolute inset-y-0 left-0 bg-white/20 pointer-events-none" style="width: ${progresso}%"></div>
+                            ${exibirTituloNaBarra ? `
+                              <span class="text-[10px] font-medium truncate relative z-10 pr-1.5">
+                                ${this.ctrl.escapeHtml(it.titulo)}
+                              </span>
+                            ` : ''}
+                            <span class="text-[9px] font-mono font-bold relative z-10 shrink-0">
+                              ${progresso}%
+                            </span>
+                          </div>
+                        ` : `
+                          <span class="text-[10px] text-slate-400 italic px-3 select-none">Ocultada da apresentação</span>
+                        `}
+                      </div>
                     </div>
-                  </div>
-                `;
-              }).join('')}
+                  `;
+                }).join('')}
+              </div>
             </div>
           </div>
         </div>
@@ -2020,9 +2240,8 @@ class VisaoExecutivaComponent {
     const itensGlobais = this.obterItensSelecionados(true);
     const m = this.calcularMetricas(itensGlobais);
     const listaStatus = this.obterListaStatusConfigurados();
-    const tituloMacro = this.filtroMacroCadeia 
-      ? `Cadeia de Valor: ${this.filtroMacroCadeia}` 
-      : 'Portfólio Consolidado';
+    const tituloMacro = this.obterRotuloMacrosSelecionadas();
+    const rotuloStatus = this.obterRotuloStatusSelecionados();
 
     if (headerSub) {
       headerSub.innerText = `Status Report Executivo – ${tituloMacro} (${frentesAtivas.length} Frente(s) Ativa(s))`;
@@ -2047,21 +2266,51 @@ class VisaoExecutivaComponent {
               <i class="fa-solid fa-arrow-left text-[10px]"></i>
               <span>Editar Filtros</span>
             </button>
-            <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 py-1 shadow-2xs" title="Filtra somente as atividades exibidas no Slide 2 (Gantt)">
-              <i class="fa-solid fa-filter text-emerald-600 text-[10px]"></i>
-              <label for="selStatusRapidoExec" class="text-[11px] font-semibold text-slate-600">Status (Slide 2):</label>
-              <select 
-                id="selStatusRapidoExec" 
-                onchange="app.visaoExecutivaComponent.aoMudarFiltroStatus(this.value)" 
-                class="bg-transparent border-0 text-xs font-semibold text-slate-800 outline-none cursor-pointer"
+            <div class="relative">
+              <button
+                type="button"
+                id="btnToggleStatusRapidoExec"
+                onclick="app.visaoExecutivaComponent.toggleDropdownStatusRapidoExec(event)"
+                class="flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 shadow-2xs text-xs transition cursor-pointer"
+                title="Filtra somente as atividades exibidas no Slide 2 e 3 (Gantt)"
               >
-                <option value="">Todos os Status</option>
-                ${listaStatus.map(st => `
-                  <option value="${this.ctrl.escapeHtml(st)}" ${st.toLowerCase() === this.filtroStatusExec.toLowerCase() ? 'selected' : ''}>
-                    ${this.ctrl.escapeHtml(st)}
-                  </option>
-                `).join('')}
-              </select>
+                <i class="fa-solid fa-filter text-emerald-600 text-[10px]"></i>
+                <span class="text-[11px] font-semibold text-slate-600">Status (Gantt):</span>
+                <strong id="lblStatusRapidoExec" class="text-xs font-semibold text-slate-800">${this.ctrl.escapeHtml(rotuloStatus)}</strong>
+                <i class="fa-solid fa-chevron-down text-[9px] text-slate-400 ml-0.5"></i>
+              </button>
+              <div
+                id="dropdownStatusRapidoExec"
+                onclick="event.stopPropagation()"
+                class="hidden absolute left-0 mt-1.5 w-60 bg-white rounded-xl shadow-xl border border-slate-200 p-2.5 z-40 space-y-2 animate-modal"
+              >
+                <div class="flex items-center justify-between pb-1.5 border-b border-slate-100 text-[11px]">
+                  <span class="font-semibold text-slate-700">Status (Slide 2 e 3)</span>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="app.visaoExecutivaComponent.selecionarTodosStatusExec(true)" class="text-emerald-700 hover:underline font-semibold text-[10px] cursor-pointer">Todos</button>
+                    <span class="text-slate-300">•</span>
+                    <button type="button" onclick="app.visaoExecutivaComponent.selecionarTodosStatusExec(false)" class="text-slate-500 hover:underline font-medium text-[10px] cursor-pointer">Limpar</button>
+                  </div>
+                </div>
+                <div class="space-y-1 max-h-48 overflow-y-auto pr-0.5">
+                  ${listaStatus.map(st => {
+                    const checado = this.statusSelecionadosExec.has(st);
+                    const dotCor = this.obterEstiloDotStatusExec(st);
+                    return `
+                      <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer select-none text-xs">
+                        <input
+                          type="checkbox"
+                          class="chk-status-rapido-exec rounded text-emerald-600 focus:ring-0 cursor-pointer h-3.5 w-3.5 shrink-0"
+                          ${checado ? 'checked' : ''}
+                          onchange="app.visaoExecutivaComponent.aoAlternarStatusExec('${this.ctrl.escapeAttrJs(st)}', this.checked)"
+                        >
+                        <span class="w-2 h-2 rounded-full ${dotCor} shrink-0"></span>
+                        <span class="font-medium text-slate-800 truncate">${this.ctrl.escapeHtml(st)}</span>
+                      </label>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
             </div>
             <span class="text-slate-300">|</span>
             <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5 text-xs shadow-2xs">
@@ -2110,34 +2359,46 @@ class VisaoExecutivaComponent {
                 <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-card space-y-4">
                   <!-- STATUS GERAL -->
                   <div class="border-b border-slate-100 pb-3">
-                    <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Status Geral</span>
-                    <div class="text-3xl font-extrabold ${m.statusGeral.cor} tracking-tight mt-1 flex items-center gap-2">
+                    <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Status Geral</span>
+                    <div class="text-2xl sm:text-3xl font-extrabold ${m.statusGeral.cor} tracking-tight mt-0.5 flex items-center gap-2">
                       <span>${m.statusGeral.texto}</span>
-                      <span class="w-3 h-3 rounded-full ${m.statusGeral.bg} animate-pulse"></span>
+                      <span class="w-2.5 h-2.5 rounded-full ${m.statusGeral.bg} animate-pulse shrink-0"></span>
                     </div>
                   </div>
 
-                  <!-- EVOLUÇÃO DE PROJETO (BARRA AZUL + PLAN/REAL) -->
-                  <div class="space-y-1.5">
-                    <div class="flex items-center justify-between text-xs font-semibold">
-                      <span class="text-slate-700">Evolução de Projeto</span>
-                      <span class="font-mono text-slate-500 text-[11px] flex items-center gap-1.5">
-                        <span>Plan = <strong class="text-indigo-700">${m.progressoPlanejadoMedio}%</strong></span>
-                        <span class="text-slate-300">/</span>
-                        <span>Real = <strong class="text-emerald-700">${m.progressoMedio}%</strong></span>
+                  <!-- EVOLUÇÃO DE PROJETO (BARRA REAL + MARCADOR PLANEJADO) -->
+                  <div class="space-y-2">
+                    <div class="flex items-center justify-between text-xs font-semibold gap-2">
+                      <span class="text-slate-700">Evolução do Portfólio</span>
+                      <span class="font-mono text-slate-500 text-[11px] flex items-center gap-1.5 whitespace-nowrap">
+                        <span>Plan <strong class="text-indigo-700">${m.progressoPlanejadoMedio}%</strong></span>
+                        <span class="text-slate-300">•</span>
+                        <span>Real <strong class="text-emerald-700">${m.progressoMedio}%</strong></span>
                       </span>
                     </div>
-                    <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200/80 shadow-inner">
-                      <div class="bg-blue-600 h-3 rounded-full transition-all duration-500" style="width: ${m.progressoMedio}%;"></div>
+                    <div class="relative w-full bg-slate-100 rounded-full h-3 border border-slate-200/80 shadow-inner">
+                      <div class="bg-blue-600 h-full rounded-full transition-all duration-500" style="width: ${m.progressoMedio}%;"></div>
+                      <div
+                        class="absolute top-[-3px] bottom-[-3px] w-0.5 bg-indigo-700 rounded-full shadow-xs pointer-events-none"
+                        style="left: ${Math.min(99, Math.max(1, m.progressoPlanejadoMedio))}%;"
+                        title="Meta planejada até hoje: ${m.progressoPlanejadoMedio}%"
+                      ></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] text-slate-400">
+                      <span>${m.concluidas} de ${m.total} concluída(s)</span>
+                      <span class="inline-flex items-center gap-1"><span class="w-1.5 h-2.5 bg-indigo-700 rounded-xs inline-block"></span> Marca planejada</span>
                     </div>
                   </div>
 
                   <!-- IMPLEMENTAÇÕES / FRENTES -->
-                  <div class="space-y-2 pt-2 border-t border-slate-100">
-                    <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                      Implementações / Frentes
-                    </span>
-                    <div class="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  <div class="space-y-2.5 pt-2.5 border-t border-slate-100">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                        Implementações / Frentes
+                      </span>
+                      <span class="text-[10px] font-mono text-slate-400">${frentesAtivas.length} frente(s)</span>
+                    </div>
+                    <div class="space-y-2.5 max-h-56 overflow-y-auto pr-1">
                       ${frentesAtivas.map(frente => {
                         const itensF = this.obterItensCadeia(frente, true);
                         const mf = this.calcularMetricas(itensF);
@@ -2161,13 +2422,16 @@ class VisaoExecutivaComponent {
                         let corBarraFrente = 'bg-sky-600';
                         if (mf.spiGeral < 0.80) corBarraFrente = 'bg-rose-500';
                         else if (mf.spiGeral < 0.95) corBarraFrente = 'bg-amber-500';
+                        else if (mf.progressoMedio === 100) corBarraFrente = 'bg-emerald-600';
 
                         return `
                           <div class="space-y-1 text-xs">
                             <div class="flex items-center justify-between gap-2">
                               <span class="font-semibold text-slate-800 truncate" title="${this.ctrl.escapeHtml(frente)}">${this.ctrl.escapeHtml(frente)}</span>
-                              <span class="font-mono text-[11px] text-slate-600 font-semibold shrink-0">
-                                ${prazoF}
+                              <span class="font-mono text-[10px] text-slate-500 shrink-0 whitespace-nowrap flex items-center gap-1.5">
+                                <strong class="text-slate-800">${mf.progressoMedio}%</strong>
+                                <span class="text-slate-300">|</span>
+                                <span>${prazoF}</span>
                               </span>
                             </div>
                             <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200/60">
@@ -2180,23 +2444,19 @@ class VisaoExecutivaComponent {
                   </div>
                 </div>
 
-                <!-- CARDS DE DIMENSÃO DE CONTROLE -->
-                <div class="grid grid-cols-3 gap-2 text-center select-none">
-                  <div class="${m.cardCronogramaBg} rounded-xl p-2.5 shadow-2xs flex flex-col justify-center items-center text-center h-24">
-                    <span class="text-sm font-bold tracking-tight">${m.statusGeral.texto}</span>
-                    <span class="text-[10px] font-bold uppercase tracking-wider opacity-90 mt-1">CRONOGRAMA</span>
+                <!-- CARDS DE DIMENSÃO DE CONTROLE (ALTURA E HIERARQUIA UNIFORMES) -->
+                <div class="grid grid-cols-3 gap-2.5 text-center select-none">
+                  <div class="${m.cardCronogramaBg} rounded-xl p-3 shadow-xs flex flex-col justify-center items-center gap-1 min-h-[84px]">
+                    <span class="text-sm font-extrabold tracking-tight leading-tight">${m.statusGeral.texto}</span>
+                    <span class="text-[9px] font-bold uppercase tracking-wider opacity-85">Cronograma</span>
                   </div>
-                  <div class="bg-emerald-600 text-white rounded-xl p-2.5 shadow-2xs flex flex-col justify-between h-24">
-                    <span class="text-xl font-bold font-mono">${m.progressoMedio}%</span>
-                    <div>
-                      <span class="text-[10px] font-bold uppercase tracking-wider">Entregas</span>
-                    </div>
+                  <div class="bg-emerald-600 text-white rounded-xl p-3 shadow-xs flex flex-col justify-center items-center gap-1 min-h-[84px]">
+                    <span class="text-xl font-extrabold font-mono leading-none">${m.progressoMedio}%</span>
+                    <span class="text-[9px] font-bold uppercase tracking-wider opacity-90">Entregas</span>
                   </div>
-                  <div class="${m.riscos.length > 0 ? 'bg-amber-400 text-slate-950' : 'bg-emerald-600 text-white'} rounded-xl p-2.5 shadow-2xs flex flex-col justify-between h-24">
-                    <span class="text-2xl font-black font-mono leading-none">${m.riscos.length}</span>
-                    <div>
-                      <span class="text-[10px] font-bold uppercase tracking-wider">Riscos & Atenção</span>
-                    </div>
+                  <div class="${m.riscos.length > 0 ? 'bg-amber-400 text-slate-950' : 'bg-emerald-600 text-white'} rounded-xl p-3 shadow-xs flex flex-col justify-center items-center gap-1 min-h-[84px]">
+                    <span class="text-xl font-extrabold font-mono leading-none">${m.riscos.length}</span>
+                    <span class="text-[9px] font-bold uppercase tracking-wider opacity-85">Riscos / Atenção</span>
                   </div>
                 </div>
               </div>
@@ -2273,275 +2533,231 @@ class VisaoExecutivaComponent {
                   `}
                 </div>
 
-                <!-- Realizações & Próximos Passos -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Realizações & Próximos Passos (Cards limpos, sem aninhamento e badges horizontais) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
                   
-                  <!-- Realizações com Edição de Texto e Bullets -->
-                  <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-card space-y-2.5">
-                    <div class="border-b border-slate-100 pb-1.5 flex items-center justify-between">
-                      <h5 class="font-bold text-xs text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                        <i class="fa-solid fa-circle-check text-emerald-600"></i>
-                        <span>Realizações (Principais Entregas)</span>
-                      </h5>
-                      <div class="flex items-center gap-1.5">
-                        ${!this.editandoEntregaConsolidada ? `
-                          <button 
-                            type="button" 
-                            onclick="app.visaoExecutivaComponent.alternarEdicaoEntregaConsolidada(true)" 
-                            class="btn-editar-bloco text-slate-400 hover:text-emerald-700 p-1 rounded transition text-xs flex items-center gap-1 font-sans cursor-pointer" 
-                            title="Editar texto e bullets das entregas"
-                          >
-                            <i class="fa-solid fa-pen-to-square text-[11px]"></i>
-                            <span class="text-[10px] font-medium hidden sm:inline">Editar</span>
-                          </button>
-                        ` : ''}
-                        <span class="text-[10px] font-mono text-emerald-700 font-semibold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-                          Consolidado
+                  <!-- Realizações -->
+                  <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-card flex flex-col gap-3">
+                    <div class="border-b border-slate-100 pb-2.5 flex items-center justify-between gap-2">
+                      <h5 class="font-bold text-xs text-slate-900 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200/80 flex items-center justify-center text-[11px] shrink-0">
+                          <i class="fa-solid fa-circle-check"></i>
                         </span>
-                      </div>
+                        <span class="truncate">Realizações</span>
+                      </h5>
+                      ${!this.editandoEntregaConsolidada && m.realizacoes.length > 0 ? `
+                        <button 
+                          type="button" 
+                          onclick="app.visaoExecutivaComponent.alternarEdicaoEntregaConsolidada(true)" 
+                          class="btn-editar-bloco text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 px-2 py-1 rounded-lg transition text-xs flex items-center gap-1 font-sans cursor-pointer shrink-0" 
+                          title="Editar itens entregues"
+                        >
+                          <i class="fa-solid fa-pen-to-square text-[11px]"></i>
+                          <span class="text-[10px] font-medium">Editar</span>
+                        </button>
+                      ` : ''}
                     </div>
                     ${m.realizacoes.length === 0 ? `
-                      <div class="py-6 text-center text-slate-400 text-xs">
-                        Nenhuma entrega concluída até a data da geração do report.
+                      <div class="py-8 text-center text-slate-400 text-xs flex-1 flex flex-col items-center justify-center gap-1">
+                        <i class="fa-regular fa-circle-check text-lg text-slate-300"></i>
+                        <span>Nenhuma entrega concluída no período selecionado.</span>
                       </div>
-                    ` : `
-                      <div class="space-y-2.5 text-xs">
-                        ${m.realizacoes.map(item => {
-                        const bulletsParaEdicao = (item.itensDestaque || []).map(b => {
-                          if (typeof b === 'object') {
-                            const idStr = b.id ? `#${b.id} ` : '';
-                            const dataStr = b.dataConclusao ? ` | ${b.dataConclusao}` : '';
-                            return `${idStr}${b.titulo}${dataStr}`;
-                          }
-                          return String(b);
-                        }).join('\n');
+                    ` : m.realizacoes.map(item => {
+                      const bulletsParaEdicao = (item.itensDestaque || []).map(b => {
+                        if (typeof b === 'object') {
+                          const idStr = b.id ? `#${b.id} ` : '';
+                          const dataStr = b.dataConclusao ? ` | ${b.dataConclusao}` : '';
+                          return `${idStr}${b.titulo}${dataStr}`;
+                        }
+                        return String(b);
+                      }).join('\n');
 
-                        return `
-                          <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-card space-y-3">
-                            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                              <div class="flex items-center gap-2">
-                                <span class="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center text-xs font-bold border border-emerald-200">
-                                  <i class="fa-solid fa-circle-check"></i>
-                                </span>
-                                <h5 class="font-bold text-xs text-slate-900">${this.ctrl.escapeHtml(item.subtitulo)}</h5>
-                              </div>
-                              <div class="flex items-center gap-2">
-                                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
-                                  ${item.badgeTexto}
-                                </span>
-                                ${!this.editandoEntregaConsolidada ? `
-                                  <button 
-                                    type="button" 
-                                    onclick="app.visaoExecutivaComponent.alternarEdicaoEntregaConsolidada(true)" 
-                                    class="text-slate-400 hover:text-emerald-700 p-1 rounded-md hover:bg-slate-100 transition cursor-pointer" 
-                                    title="Editar itens entregues"
-                                  >
-                                    <i class="fa-solid fa-pen-to-square text-xs"></i>
-                                  </button>
-                                ` : ''}
+                      return `
+                        <div class="bg-emerald-50/50 border border-emerald-100 rounded-xl px-3 py-1.5">
+                          <span class="text-[11px] font-medium text-emerald-900">${this.ctrl.escapeHtml(item.prazoFormatado || item.subtitulo)}</span>
+                        </div>
+
+                        ${this.editandoEntregaConsolidada ? `
+                          <div class="space-y-2 bg-emerald-50/30 p-3 rounded-xl border border-emerald-200 animate-modal">
+                            <div class="flex items-center justify-between gap-2">
+                              <label class="text-[11px] font-semibold text-emerald-900">Editar Entregas (1 item por linha):</label>
+                              <span class="text-[10px] text-slate-400 font-mono">Título | Data</span>
+                            </div>
+                            <textarea 
+                              id="txtEdicaoEntregaBullets" 
+                              rows="4" 
+                              class="w-full p-2.5 text-xs bg-white border border-emerald-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 font-sans leading-relaxed shadow-2xs"
+                              placeholder="Ex: #101 Nova feature de integração | 15/10/2026"
+                            >${this.ctrl.escapeHtml(bulletsParaEdicao)}</textarea>
+                            <div class="flex items-center justify-between pt-1">
+                              <button 
+                                type="button" 
+                                onclick="app.visaoExecutivaComponent.restaurarEntregaConsolidadaPadrao()" 
+                                class="text-[11px] text-slate-500 hover:text-rose-600 underline cursor-pointer"
+                              >
+                                Restaurar Automático
+                              </button>
+                              <div class="flex items-center gap-1.5">
+                                <button 
+                                  type="button" 
+                                  onclick="app.visaoExecutivaComponent.alternarEdicaoEntregaConsolidada(false)" 
+                                  class="px-2.5 py-1 text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-md text-xs font-medium cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
+                                <button 
+                                  type="button" 
+                                  onclick="app.visaoExecutivaComponent.salvarEdicaoEntregaConsolidada(document.getElementById('txtEdicaoEntregaBullets').value)" 
+                                  class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-semibold shadow-2xs cursor-pointer"
+                                >
+                                  Salvar Itens
+                                </button>
                               </div>
                             </div>
-
-                            ${this.editandoEntregaConsolidada ? `
-                              <div class="space-y-2 bg-emerald-50/30 p-3 rounded-xl border border-emerald-200 animate-modal">
-                                <div class="flex items-center justify-between">
-                                  <label class="text-[11px] font-semibold text-emerald-900">Editar Entregas (1 item por linha):</label>
-                                  <span class="text-[10px] text-slate-400 font-mono">Dica: use "Título | Data"</span>
-                                </div>
-                                <textarea 
-                                  id="txtEdicaoEntregaBullets" 
-                                  rows="4" 
-                                  class="w-full p-2.5 text-xs bg-white border border-emerald-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 font-sans leading-relaxed shadow-2xs"
-                                  placeholder="Ex: #101 Nova feature de integração | 15/10/2026"
-                                >${this.ctrl.escapeHtml(bulletsParaEdicao)}</textarea>
-                                <div class="flex items-center justify-between pt-1">
-                                  <button 
-                                    type="button" 
-                                    onclick="app.visaoExecutivaComponent.restaurarEntregaConsolidadaPadrao()" 
-                                    class="text-[11px] text-slate-500 hover:text-rose-600 underline cursor-pointer"
-                                  >
-                                    Restaurar Automático
-                                  </button>
-                                  <div class="flex items-center gap-1.5">
-                                    <button 
-                                      type="button" 
-                                      onclick="app.visaoExecutivaComponent.alternarEdicaoEntregaConsolidada(false)" 
-                                      class="px-2.5 py-1 text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-md text-xs font-medium cursor-pointer"
-                                    >
-                                      Cancelar
-                                    </button>
-                                    <button 
-                                      type="button" 
-                                      onclick="app.visaoExecutivaComponent.salvarEdicaoEntregaConsolidada(document.getElementById('txtEdicaoEntregaBullets').value)" 
-                                      class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-semibold shadow-2xs cursor-pointer"
-                                    >
-                                      Salvar Itens
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            ` : `
-                              <ul class="space-y-1.5 text-xs text-slate-700">
-                                ${item.itensDestaque && item.itensDestaque.length > 0 ? item.itensDestaque.map(b => `
-                                  <li class="flex items-start gap-2">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0"></span>
-                                    <div class="flex-1 min-w-0">
-                                      ${typeof b === 'object' && b.id ? `<span class="font-semibold text-slate-900">#${this.ctrl.escapeHtml(b.id)} </span>` : ''}
-                                      <span>${typeof b === 'object' ? this.ctrl.escapeHtml(b.titulo) : this.ctrl.escapeHtml(b)}</span>
-                                      ${typeof b === 'object' && b.dataConclusao ? `<span class="text-[10px] font-mono text-slate-400 ml-1">(${this.ctrl.escapeHtml(b.dataConclusao)})</span>` : ''}
-                                    </div>
-                                  </li>
-                                `).join('') : '<li class="text-slate-400 italic text-[11px]">Nenhuma entrega concluída no período.</li>'}
-                              </ul>
-                            `}
                           </div>
-                        `;
-                      }).join('')}
-                      </div>
-                    `}
+                        ` : `
+                          <ul class="space-y-2 text-xs text-slate-700 flex-1">
+                            ${item.itensDestaque && item.itensDestaque.length > 0 ? item.itensDestaque.map(b => `
+                              <li class="flex items-start gap-2 p-2 rounded-lg bg-slate-50/70 border border-slate-100">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0"></span>
+                                <div class="flex-1 min-w-0 leading-snug">
+                                  <div class="text-slate-800 font-medium">
+                                    ${typeof b === 'object' && b.id ? `<span class="font-mono text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1 py-0.2 rounded mr-1">#${this.ctrl.escapeHtml(b.id)}</span>` : ''}
+                                    <span>${typeof b === 'object' ? this.ctrl.escapeHtml(b.titulo) : this.ctrl.escapeHtml(b)}</span>
+                                  </div>
+                                  ${typeof b === 'object' && b.dataConclusao ? `
+                                    <div class="text-[10px] font-mono text-slate-400 mt-0.5">Entregue em ${this.ctrl.escapeHtml(b.dataConclusao)}</div>
+                                  ` : ''}
+                                </div>
+                              </li>
+                            `).join('') : '<li class="text-slate-400 italic text-[11px] py-2">Nenhuma entrega concluída no período.</li>'}
+                          </ul>
+                        `}
+                      `;
+                    }).join('')}
                   </div>
 
-                  <!-- Próximos Passos com Edição de Texto e Bullets -->
-                  <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-card space-y-2.5">
-                    <div class="border-b border-slate-100 pb-1.5 flex items-center justify-between">
-                      <h5 class="font-bold text-xs text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                        <i class="fa-solid fa-forward text-indigo-600"></i>
-                        <span>Próximos Passos (Próximas Fases)</span>
-                      </h5>
-                      <div class="flex items-center gap-1.5">
-                        ${!this.editandoProximosPassos ? `
-                          <button 
-                            type="button" 
-                            onclick="app.visaoExecutivaComponent.alternarEdicaoProximosPassos(true)" 
-                            class="btn-editar-bloco text-slate-400 hover:text-indigo-700 p-1 rounded transition text-xs flex items-center gap-1 font-sans cursor-pointer" 
-                            title="Editar texto e bullets dos próximos passos"
-                          >
-                            <i class="fa-solid fa-pen-to-square text-[11px]"></i>
-                            <span class="text-[10px] font-medium hidden sm:inline">Editar</span>
-                          </button>
-                        ` : ''}
-                        <span class="text-[10px] font-mono text-indigo-700 font-semibold bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200">
-                          Planejamento
+                  <!-- Próximos Passos -->
+                  <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-card flex flex-col gap-3">
+                    <div class="border-b border-slate-100 pb-2.5 flex items-center justify-between gap-2">
+                      <h5 class="font-bold text-xs text-slate-900 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+                        <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200/80 flex items-center justify-center text-[11px] shrink-0">
+                          <i class="fa-solid fa-forward"></i>
                         </span>
-                      </div>
+                        <span class="truncate">Próximos Passos</span>
+                      </h5>
+                      ${!this.editandoProximosPassos && m.proximosPassos.length > 0 ? `
+                        <button 
+                          type="button" 
+                          onclick="app.visaoExecutivaComponent.alternarEdicaoProximosPassos(true)" 
+                          class="btn-editar-bloco text-slate-400 hover:text-indigo-700 hover:bg-indigo-50 px-2 py-1 rounded-lg transition text-xs flex items-center gap-1 font-sans cursor-pointer shrink-0" 
+                          title="Editar próximos passos"
+                        >
+                          <i class="fa-solid fa-pen-to-square text-[11px]"></i>
+                          <span class="text-[10px] font-medium">Editar</span>
+                        </button>
+                      ` : ''}
                     </div>
                     ${m.proximosPassos.length === 0 ? `
-                      <div class="py-6 text-center text-slate-400 text-xs">
-                        Não há demandas pendentes registradas no portfólio.
+                      <div class="py-8 text-center text-slate-400 text-xs flex-1 flex flex-col items-center justify-center gap-1">
+                        <i class="fa-regular fa-flag text-lg text-slate-300"></i>
+                        <span>Não há demandas pendentes registradas no portfólio.</span>
                       </div>
-                    ` : `
-                      <div class="space-y-2.5 text-xs">
-                        ${m.proximosPassos.map(item => {
-                        const bulletsParaEdicao = (item.itensDestaque || []).map(b => {
-                          if (typeof b === 'object') {
-                            const idStr = b.id ? `#${b.id} ` : '';
-                            const infoStr = b.responsavel ? ` | ${b.responsavel}${b.dataProgramada ? ' - ' + b.dataProgramada : ''}` : '';
-                            return `${idStr}${b.titulo}${infoStr}`;
-                          }
-                          return String(b);
-                        }).join('\n');
+                    ` : m.proximosPassos.map(item => {
+                      const bulletsParaEdicao = (item.itensDestaque || []).map(b => {
+                        if (typeof b === 'object') {
+                          const idStr = b.id ? `#${b.id} ` : '';
+                          const infoStr = b.responsavel ? ` | ${b.responsavel}${b.dataProgramada ? ' - ' + b.dataProgramada : ''}` : '';
+                          return `${idStr}${b.titulo}${infoStr}`;
+                        }
+                        return String(b);
+                      }).join('\n');
 
-                        return `
-                          <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-card space-y-3">
-                            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                              <div class="flex items-center gap-2">
-                                <span class="w-6 h-6 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center text-xs font-bold border border-blue-200">
-                                  <i class="fa-solid fa-forward"></i>
-                                </span>
-                                <h5 class="font-bold text-xs text-slate-900">${this.ctrl.escapeHtml(item.subtitulo)}</h5>
-                              </div>
-                              <div class="flex items-center gap-2">
-                                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-semibold">
-                                  ${item.badgeTexto}
-                                </span>
-                                ${!this.editandoProximosPassos ? `
-                                  <button 
-                                    type="button" 
-                                    onclick="app.visaoExecutivaComponent.alternarEdicaoProximosPassos(true)" 
-                                    class="text-slate-400 hover:text-blue-700 p-1 rounded-md hover:bg-slate-100 transition cursor-pointer" 
-                                    title="Editar próximos passos"
-                                  >
-                                    <i class="fa-solid fa-pen-to-square text-xs"></i>
-                                  </button>
-                                ` : ''}
+                      return `
+                        <div class="bg-indigo-50/50 border border-indigo-100 rounded-xl px-3 py-1.5">
+                          <span class="text-[11px] font-medium text-indigo-900">${this.ctrl.escapeHtml(item.subtitulo)}</span>
+                        </div>
+
+                        ${this.editandoProximosPassos ? `
+                          <div class="space-y-2 bg-indigo-50/30 p-3 rounded-xl border border-indigo-200 animate-modal">
+                            <div class="flex items-center justify-between gap-2">
+                              <label class="text-[11px] font-semibold text-indigo-900">Editar Próximos Passos (1 item por linha):</label>
+                              <span class="text-[10px] text-slate-400 font-mono">Título | Resp. - Data</span>
+                            </div>
+                            <textarea 
+                              id="txtEdicaoProximosBullets" 
+                              rows="4" 
+                              class="w-full p-2.5 text-xs bg-white border border-indigo-300 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 font-sans leading-relaxed shadow-2xs"
+                              placeholder="Ex: #102 Homologação em UAT | Carlos - 20/11/2026"
+                            >${this.ctrl.escapeHtml(bulletsParaEdicao)}</textarea>
+                            <div class="flex items-center justify-between pt-1">
+                              <button 
+                                type="button" 
+                                onclick="app.visaoExecutivaComponent.restaurarProximosPassosPadrao()" 
+                                class="text-[11px] text-slate-500 hover:text-rose-600 underline cursor-pointer"
+                              >
+                                Restaurar Automático
+                              </button>
+                              <div class="flex items-center gap-1.5">
+                                <button 
+                                  type="button" 
+                                  onclick="app.visaoExecutivaComponent.alternarEdicaoProximosPassos(false)" 
+                                  class="px-2.5 py-1 text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-md text-xs font-medium cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
+                                <button 
+                                  type="button" 
+                                  onclick="app.visaoExecutivaComponent.salvarEdicaoProximosPassos(document.getElementById('txtEdicaoProximosBullets').value)" 
+                                  class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-xs font-semibold shadow-2xs cursor-pointer"
+                                >
+                                  Salvar Itens
+                                </button>
                               </div>
                             </div>
-
-                            ${this.editandoProximosPassos ? `
-                              <div class="space-y-2 bg-blue-50/30 p-3 rounded-xl border border-blue-200 animate-modal">
-                                <div class="flex items-center justify-between">
-                                  <label class="text-[11px] font-semibold text-blue-900">Editar Próximos Passos (1 item por linha):</label>
-                                  <span class="text-[10px] text-slate-400 font-mono">Dica: use "Título | Responsável / Data"</span>
-                                </div>
-                                <textarea 
-                                  id="txtEdicaoProximosBullets" 
-                                  rows="4" 
-                                  class="w-full p-2.5 text-xs bg-white border border-blue-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 font-sans leading-relaxed shadow-2xs"
-                                  placeholder="Ex: #102 Homologação em UAT | Carlos - 20/11/2026"
-                                >${this.ctrl.escapeHtml(bulletsParaEdicao)}</textarea>
-                                <div class="flex items-center justify-between pt-1">
-                                  <button 
-                                    type="button" 
-                                    onclick="app.visaoExecutivaComponent.restaurarProximosPassosPadrao()" 
-                                    class="text-[11px] text-slate-500 hover:text-rose-600 underline cursor-pointer"
-                                  >
-                                    Restaurar Automático
-                                  </button>
-                                  <div class="flex items-center gap-1.5">
-                                    <button 
-                                      type="button" 
-                                      onclick="app.visaoExecutivaComponent.alternarEdicaoProximosPassos(false)" 
-                                      class="px-2.5 py-1 text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-md text-xs font-medium cursor-pointer"
-                                    >
-                                      Cancelar
-                                    </button>
-                                    <button 
-                                      type="button" 
-                                      onclick="app.visaoExecutivaComponent.salvarEdicaoProximosPassos(document.getElementById('txtEdicaoProximosBullets').value)" 
-                                      class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold shadow-2xs cursor-pointer"
-                                    >
-                                      Salvar Itens
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            ` : `
-                              <ul class="space-y-1.5 text-xs text-slate-700">
-                                ${item.itensDestaque && item.itensDestaque.length > 0 ? item.itensDestaque.map(b => `
-                                  <li class="flex items-start gap-2">
-                                    <span class="w-1.5 h-1.5 rounded-full ${b.atrasado ? 'bg-rose-500' : 'bg-blue-500'} mt-1.5 shrink-0"></span>
-                                    <div class="flex-1 min-w-0">
-                                      ${typeof b === 'object' && b.id ? `<span class="font-semibold text-slate-900">#${this.ctrl.escapeHtml(b.id)} </span>` : ''}
-                                      <span>${typeof b === 'object' ? this.ctrl.escapeHtml(b.titulo) : this.ctrl.escapeHtml(b)}</span>
-                                      ${typeof b === 'object' ? `
-                                        <span class="text-[10px] font-mono text-slate-500 ml-1">
-                                          (${this.ctrl.escapeHtml(b.responsavel)}${b.dataProgramada ? ' • Prog: ' + this.ctrl.escapeHtml(b.dataProgramada) : ''}${b.atrasado ? ' <strong class="text-rose-600 font-bold">!</strong>' : ''})
-                                        </span>
-                                      ` : ''}
-                                    </div>
-                                  </li>
-                                `).join('') : '<li class="text-slate-400 italic text-[11px]">Nenhum próximo passo pendente.</li>'}
-                              </ul>
-                            `}
                           </div>
-                        `;
-                      }).join('')}
-                      </div>
-                    `}
+                        ` : `
+                          <ul class="space-y-2 text-xs text-slate-700 flex-1">
+                            ${item.itensDestaque && item.itensDestaque.length > 0 ? item.itensDestaque.map(b => `
+                              <li class="flex items-start gap-2 p-2 rounded-lg ${b.atrasado ? 'bg-rose-50/50 border border-rose-100' : 'bg-slate-50/70 border border-slate-100'}">
+                                <span class="w-1.5 h-1.5 rounded-full ${b.atrasado ? 'bg-rose-500' : 'bg-indigo-500'} mt-1.5 shrink-0"></span>
+                                <div class="flex-1 min-w-0 leading-snug">
+                                  <div class="text-slate-800 font-medium">
+                                    ${typeof b === 'object' && b.id ? `<span class="font-mono text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-1 py-0.2 rounded mr-1">#${this.ctrl.escapeHtml(b.id)}</span>` : ''}
+                                    <span>${typeof b === 'object' ? this.ctrl.escapeHtml(b.titulo) : this.ctrl.escapeHtml(b)}</span>
+                                  </div>
+                                  ${typeof b === 'object' ? `
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] font-mono text-slate-500">
+                                      ${b.responsavel ? `<span>${this.ctrl.escapeHtml(b.responsavel)}</span>` : ''}
+                                      ${b.responsavel && b.dataProgramada ? '<span class="text-slate-300">•</span>' : ''}
+                                      ${b.dataProgramada ? `<span>Prog: ${this.ctrl.escapeHtml(b.dataProgramada)}</span>` : ''}
+                                      ${b.atrasado ? '<span class="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 border border-rose-200 font-sans font-bold text-[9px] whitespace-nowrap">Atrasado</span>' : ''}
+                                    </div>
+                                  ` : ''}
+                                </div>
+                              </li>
+                            `).join('') : '<li class="text-slate-400 italic text-[11px] py-2">Nenhum próximo passo pendente.</li>'}
+                          </ul>
+                        `}
+                      `;
+                    }).join('')}
                   </div>
                 </div>
 
                 <!-- Riscos & Pontos de Atenção -->
                 <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-card space-y-3">
-                  <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <div class="flex items-center justify-between border-b border-slate-100 pb-2 gap-2">
                     <h5 class="font-bold text-xs text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                      <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
-                      <span>Riscos e Pontos de Atenção (${m.riscos.length})</span>
+                      <span class="w-6 h-6 rounded-lg bg-amber-50 text-amber-600 border border-amber-200/80 flex items-center justify-center text-[11px] shrink-0">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                      </span>
+                      <span>Riscos e Pontos de Atenção</span>
+                      <span class="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">${m.riscos.length}</span>
                     </h5>
                     <button 
                       type="button" 
                       onclick="document.getElementById('formNovoRiscoExec')?.classList.toggle('hidden')" 
-                      class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-semibold text-[11px] transition flex items-center gap-1 shadow-2xs active:scale-95 cursor-pointer"
+                      class="btn-incluir-risco px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-semibold text-[11px] transition flex items-center gap-1 shadow-2xs active:scale-95 cursor-pointer shrink-0"
                     >
                       <i class="fa-solid fa-plus text-[10px]"></i>
                       <span>Adicionar Item</span>
@@ -2564,7 +2780,15 @@ class VisaoExecutivaComponent {
                       <input type="date" id="inputRiscoDataFinal" class="sm:col-span-2 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono outline-none cursor-pointer">
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                      <input type="text" id="inputRiscoMotivo" placeholder="Descrição do risco, dependência ou gargalo..." class="sm:col-span-10 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none">
+                      <input type="text" id="inputRiscoMotivo" placeholder="Descrição do risco, dependência ou gargalo..." class="sm:col-span-8 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none">
+                      <button 
+                        type="button" 
+                        id="btnCancelarEdicaoRisco"
+                        onclick="app.visaoExecutivaComponent.cancelarEdicaoRisco()"
+                        class="hidden sm:col-span-2 px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 rounded-lg font-medium text-xs transition cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
                       <button 
                         type="button" 
                         id="btnSalvarRiscoExec" 
@@ -2591,24 +2815,35 @@ class VisaoExecutivaComponent {
                     <div class="divide-y divide-slate-100 max-h-56 overflow-y-auto pr-1">
                       ${m.riscos.map(r => `
                         <div class="py-2.5 flex items-start justify-between gap-3 text-xs hover:bg-slate-50/80 px-2 rounded-lg transition group">
-                          <div class="space-y-0.5 min-w-0 flex-1">
-                            <div class="flex items-center gap-2">
-                              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${r.impacto === 'Alto' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}">
-                                ${this.ctrl.escapeHtml(r.categoria || 'Atenção')} (${r.impacto || 'Médio'})
+                          <div class="space-y-1 min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${r.impacto === 'Alto' ? 'bg-rose-100 text-rose-800 border border-rose-200' : (r.impacto === 'Baixo' ? 'bg-slate-100 text-slate-700 border border-slate-200' : 'bg-amber-100 text-amber-800 border border-amber-200')}">
+                                ${this.ctrl.escapeHtml(r.categoria || 'Atenção')} • ${this.ctrl.escapeHtml(r.impacto || 'Médio')}
                               </span>
                               <strong class="text-slate-800 truncate">${this.ctrl.escapeHtml(r.iniciativa)}</strong>
+                              ${r.prazo && r.prazo !== '--' ? `<span class="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200 whitespace-nowrap">${this.ctrl.escapeHtml(r.prazo)}</span>` : ''}
                             </div>
                             <p class="text-slate-600 leading-snug">${this.ctrl.escapeHtml(r.motivo)}</p>
                           </div>
                           ${r.id && String(r.id).startsWith('custom_') ? `
-                            <button 
-                              type="button" 
-                              onclick="app.visaoExecutivaComponent.removerRisco('${this.ctrl.escapeAttrJs(r.id)}')" 
-                              class="text-slate-300 hover:text-rose-600 p-1 rounded transition text-xs shrink-0 cursor-pointer"
-                              title="Remover"
-                            >
-                              <i class="fa-solid fa-trash-can"></i>
-                            </button>
+                            <div class="flex items-center gap-1 shrink-0">
+                              <button 
+                                type="button" 
+                                onclick="app.visaoExecutivaComponent.iniciarEdicaoRisco('${this.ctrl.escapeAttrJs(r.id)}')" 
+                                class="text-slate-300 hover:text-indigo-600 p-1 rounded transition text-xs cursor-pointer"
+                                title="Editar"
+                              >
+                                <i class="fa-solid fa-pen-to-square"></i>
+                              </button>
+                              <button 
+                                type="button" 
+                                onclick="app.visaoExecutivaComponent.removerRisco('${this.ctrl.escapeAttrJs(r.id)}')" 
+                                class="text-slate-300 hover:text-rose-600 p-1 rounded transition text-xs cursor-pointer"
+                                title="Remover"
+                              >
+                                <i class="fa-solid fa-trash-can"></i>
+                              </button>
+                            </div>
                           ` : ''}
                         </div>
                       `).join('')}
@@ -2648,9 +2883,8 @@ class VisaoExecutivaComponent {
     const itensGlobais = this.obterItensSelecionados(true);
     const itensGantt = this.obterItensSelecionados(false);
 
-    const tituloMacro = this.filtroMacroCadeia 
-      ? `Cadeia de Valor: ${this.filtroMacroCadeia}` 
-      : 'Portfólio Consolidado';
+    const tituloMacro = this.obterRotuloMacrosSelecionadas();
+    const rotuloStatus = this.obterRotuloStatusSelecionados();
 
     const cicloAtual = this.ctrl?.configuracoes?.ciclo || 'Ciclo Ativo';
 
@@ -2766,7 +3000,7 @@ class VisaoExecutivaComponent {
               <p class="text-xs text-slate-500">Slide 2: Cronograma Executivo de Entregas (Gantt)</p>
             </div>
             <div class="text-xs font-mono font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
-              Filtro Status: ${this.ctrl.escapeHtml(this.filtroStatusExec || 'Todos')}
+              Filtro Status: ${this.ctrl.escapeHtml(rotuloStatus)}
             </div>
           </div>
           <div>${tempGantt.innerHTML}</div>
@@ -2790,7 +3024,7 @@ class VisaoExecutivaComponent {
       return;
     }
 
-    const titulo = this.filtroMacroCadeia || 'Apresentacao_Executiva';
+    const titulo = this.obterRotuloMacrosSelecionadas() || 'Apresentacao_Executiva';
 
     printWin.document.write(`<!DOCTYPE html>
 <html lang="pt-BR">
@@ -2847,7 +3081,7 @@ class VisaoExecutivaComponent {
 
     this.ctrl.exibirToast('Compilando arquivo PDF direto...', 'info');
 
-    const tituloMacro = (this.filtroMacroCadeia || 'Consolidado').replace(/[^a-zA-Z0-9]/g, '_');
+    const tituloMacro = this.obterSlugArquivoMacros();
     const dataHoje = window.DataUtils ? window.DataUtils.obterDataHojeISO() : new Date().toISOString().slice(0, 10);
     const nomeArquivo = `Apresentacao_Executiva_${tituloMacro}_${dataHoje}.pdf`;
 

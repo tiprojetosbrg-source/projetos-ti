@@ -4,7 +4,8 @@ window.app = app;
 
 const DROPDOWNS_GLOBAIS = [
   { dropdownId: 'dropdownHorizonteAnos', toggleId: 'btnToggleHorizonteDropdown', fechar: () => app.fecharHorizonteDropdown() },
-  { dropdownId: 'dropdownPrioridadeRoadmap', toggleId: 'btnTogglePrioridadeRoadmapDropdown', fechar: () => app.fecharPrioridadeRoadmapDropdown() }
+  { dropdownId: 'dropdownPrioridadeRoadmap', toggleId: 'btnTogglePrioridadeRoadmapDropdown', fechar: () => app.fecharPrioridadeRoadmapDropdown() },
+  { dropdownId: 'dropdownStatusRapidoExec', toggleId: 'btnToggleStatusRapidoExec', fechar: () => document.getElementById('dropdownStatusRapidoExec')?.classList.add('hidden') }
 ];
 
 const MODAIS_ORDEM_ESCAPE = [
