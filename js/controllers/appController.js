@@ -678,6 +678,7 @@ class AppController {
 
   alternarVisaoPrincipal(visao) {
     this.visaoAtiva = visao;
+    document.body.classList.toggle('modo-tabela-fixa', visao === 'atividades');
 
     const btnExec = document.getElementById('tabNavExecutivo');
     const btnAtiv = document.getElementById('tabNavAtividades');
