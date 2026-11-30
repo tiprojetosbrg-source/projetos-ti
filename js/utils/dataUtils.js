@@ -228,6 +228,16 @@ const DataUtils = {
     return isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
   },
 
+  formatarDataBR(dataStr) {
+    if (!dataStr) return '--';
+    const d = this.parseData(dataStr);
+    if (!d) return String(dataStr);
+    const dia = String(d.getDate()).padStart(2, '0');
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    const ano = d.getFullYear();
+    return `${dia}/${mes}/${ano}`;
+  },
+
   obterUltimoDiaMes(ano, mes) {
     const d = new Date(ano, mes, 0);
     return d.getDate();

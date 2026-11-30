@@ -6,7 +6,11 @@ class FirebaseService {
     this.usuarioAtual = null;
     this.unsubscribeAtividades = null;
     this.unsubscribeConfiguracoes = null;
-    this.isWriting = false;
+    this._pendingWrites = 0;
+  }
+
+  get isWriting() {
+    return this._pendingWrites > 0;
   }
 
   estaDisponivel() {
@@ -131,9 +135,10 @@ class FirebaseService {
   }
 
   // --- Operações CRUD Granulares ---
-  async salvarAtividade(item, etapasConfig = []) {
+  async salvarAtividade(item, etapasConfig = [], opcoes = {}) {
     if (!this.db) throw new Error('Firestore não inicializado.');
-    this.isWriting = true;
+    const { atualizarContador = false } = opcoes;
+    this._pendingWrites++;
 
     try {
       const sanitizado = window.DataUtils
@@ -152,40 +157,42 @@ class FirebaseService {
 
       await this.db.collection('atividades').doc(docId).set(payload, { merge: true });
 
-      // Atualiza o contador caso o ID informado manualmente seja maior
-      const numId = parseInt(docId.replace(/\D/g, ''), 10);
-      if (!isNaN(numId)) {
-        const counterRef = this.db.collection('counters').doc('atividades');
-        await this.db.runTransaction(async (tx) => {
-          const snap = await tx.get(counterRef);
-          const atual = snap.exists ? (Number(snap.data().ultimoId) || 100) : 100;
-          if (numId > atual) {
-            tx.set(counterRef, { ultimoId: numId }, { merge: true });
-          }
-        });
+      // Atualiza o contador somente quando solicitado (ex: criação com ID informado manualmente)
+      if (atualizarContador) {
+        const numId = parseInt(docId.replace(/\D/g, ''), 10);
+        if (!isNaN(numId)) {
+          const counterRef = this.db.collection('counters').doc('atividades');
+          await this.db.runTransaction(async (tx) => {
+            const snap = await tx.get(counterRef);
+            const atual = snap.exists ? (Number(snap.data().ultimoId) || 100) : 100;
+            if (numId > atual) {
+              tx.set(counterRef, { ultimoId: numId }, { merge: true });
+            }
+          });
+        }
       }
 
       return payload;
     } finally {
-      this.isWriting = false;
+      this._pendingWrites = Math.max(0, this._pendingWrites - 1);
     }
   }
 
   async excluirAtividade(id) {
     if (!this.db) throw new Error('Firestore não inicializado.');
-    this.isWriting = true;
+    this._pendingWrites++;
     try {
       const docId = String(id).trim();
       await this.db.collection('atividades').doc(docId).delete();
       return true;
     } finally {
-      this.isWriting = false;
+      this._pendingWrites = Math.max(0, this._pendingWrites - 1);
     }
   }
 
   async salvarConfiguracoes(configs) {
     if (!this.db) throw new Error('Firestore não inicializado.');
-    this.isWriting = true;
+    this._pendingWrites++;
     try {
       const payload = {
         ...configs,
@@ -195,19 +202,24 @@ class FirebaseService {
       await this.db.collection('configuracoes').doc('geral').set(payload);
       return payload;
     } finally {
-      this.isWriting = false;
+      this._pendingWrites = Math.max(0, this._pendingWrites - 1);
     }
   }
 
   /**
-   * Importação em lote (writeBatch) para migrar uma planilha .xlsx ou carga inicial para o Firestore.
+   * Grava múltiplas atividades usando writeBatch (até 450 docs por lote).
    */
-  async importarEmLote(listaAtividades, configs = null) {
+  async salvarLoteAtividades(listaAtividades, etapasConfig = [], opcoes = {}) {
     if (!this.db) throw new Error('Firestore não inicializado.');
-    this.isWriting = true;
+    if (!Array.isArray(listaAtividades) || listaAtividades.length === 0) return true;
+
+    const { atualizarContador = false } = opcoes;
+    this._pendingWrites++;
 
     try {
-      const etapasCfg = configs?.etapas || window.configuracoesPadrao?.etapas || [];
+      const etapasCfg = Array.isArray(etapasConfig) && etapasConfig.length > 0
+        ? etapasConfig
+        : (window.configuracoesPadrao?.etapas || []);
       const usuario = this.obterIdentificadorUsuario();
       const agora = Date.now();
       let maiorId = 100;
@@ -240,22 +252,43 @@ class FirebaseService {
         await batch.commit();
       }
 
+      if (atualizarContador) {
+        const counterRef = this.db.collection('counters').doc('atividades');
+        await this.db.runTransaction(async (tx) => {
+          const snap = await tx.get(counterRef);
+          const atual = snap.exists ? (Number(snap.data().ultimoId) || 100) : 100;
+          if (maiorId > atual) {
+            tx.set(counterRef, { ultimoId: maiorId }, { merge: true });
+          }
+        });
+      }
+
+      return true;
+    } finally {
+      this._pendingWrites = Math.max(0, this._pendingWrites - 1);
+    }
+  }
+
+  /**
+   * Importação em lote (writeBatch) para migrar uma planilha .xlsx ou carga inicial para o Firestore.
+   */
+  async importarEmLote(listaAtividades, configs = null) {
+    if (!this.db) throw new Error('Firestore não inicializado.');
+    this._pendingWrites++;
+
+    try {
+      const etapasCfg = configs?.etapas || window.configuracoesPadrao?.etapas || [];
+      if (Array.isArray(listaAtividades) && listaAtividades.length > 0) {
+        await this.salvarLoteAtividades(listaAtividades, etapasCfg, { atualizarContador: true });
+      }
+
       if (configs) {
         await this.salvarConfiguracoes(configs);
       }
 
-      const counterRef = this.db.collection('counters').doc('atividades');
-      await this.db.runTransaction(async (tx) => {
-        const snap = await tx.get(counterRef);
-        const atual = snap.exists ? (Number(snap.data().ultimoId) || 100) : 100;
-        if (maiorId > atual) {
-          tx.set(counterRef, { ultimoId: maiorId }, { merge: true });
-        }
-      });
-
       return true;
     } finally {
-      this.isWriting = false;
+      this._pendingWrites = Math.max(0, this._pendingWrites - 1);
     }
   }
 }

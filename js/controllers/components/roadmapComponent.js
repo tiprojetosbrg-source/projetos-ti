@@ -76,7 +76,9 @@ class RoadmapComponent {
       this.popularDropdownPrioridadesRoadmap();
     }
     dropdown.classList.toggle('hidden');
-  }fecharPrioridadeRoadmapDropdown() {
+  }
+
+  fecharPrioridadeRoadmapDropdown() {
     document.getElementById('dropdownPrioridadeRoadmap')?.classList.add('hidden');
   }
 
@@ -160,31 +162,6 @@ class RoadmapComponent {
         : (sel.includes('NENHUMA') ? 'Nenhuma prioridade' : sel.join(', '));
       btn.title = `Prioridades: ${tooltip}`;
     }
-  }
-
-  atualizarRotuloPrioridadeRoadmap() {
-    const lbl = document.getElementById('lblPrioridadeRoadmapSelecionada');
-    const badgeQtd = document.getElementById('lblQtdPrioridadesRoadmap');
-    const sel = this.roadmapPrioridadesSelecionadas;
-    let texto = 'Todas';
-    let qtdTexto = 'Todas ativas';
-
-    if (sel.length === 0) {
-      texto = 'Todas';
-      qtdTexto = 'Todas ativas (4)';
-    } else if (sel.includes('NENHUMA')) {
-      texto = 'Nenhuma';
-      qtdTexto = '0 ativas';
-    } else if (sel.length === 1) {
-      texto = sel[0];
-      qtdTexto = '1 selecionada';
-    } else {
-      texto = [...sel].sort().join(', ');
-      qtdTexto = `${sel.length} selecionadas`;
-    }
-
-    if (lbl) lbl.innerText = texto;
-    if (badgeQtd) badgeQtd.innerText = qtdTexto;
   }
 
   // ================= REDIMENSIONAMENTO DA COLUNA LATERAL =================

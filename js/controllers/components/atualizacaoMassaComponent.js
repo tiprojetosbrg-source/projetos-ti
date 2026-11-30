@@ -533,9 +533,14 @@ class AtualizacaoMassaComponent {
     const btnAplicar = document.getElementById('btnConfirmarAtualizacaoMassa');
     if (btnAplicar) btnAplicar.disabled = true;
 
-    for (const item of itensAlterados) {
-      await this.ctrl.salvarNoExcel(false, item.id, 'upsert');
+    let salvo = false;
+    try {
+      salvo = await this.ctrl.salvarLoteAtividadesCloud(itensAlterados);
+    } finally {
+      if (btnAplicar && !salvo) btnAplicar.disabled = false;
     }
+
+    if (!salvo) return;
 
     this.fecharModal();
     this.ctrl.atualizarListasDeFiltro();

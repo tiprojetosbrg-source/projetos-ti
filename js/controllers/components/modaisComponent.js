@@ -3,6 +3,7 @@ class ModaisComponent {
   constructor(controller) {
     this.ctrl = controller;
     this.editandoId = null;
+    this.idSugeridoAutomatico = null;
     this.itemParaExcluir = null;
     this.abaPreviewAtual = 'tb_Atividades';
     this.etapasFormAtual = [];
@@ -786,8 +787,19 @@ class ModaisComponent {
 
     const chkSincronizar = document.getElementById('chkSincronizarAtividades');
     const deveSincronizar = chkSincronizar ? chkSincronizar.checked : true;
-    if (deveSincronizar) {
+    const itensRecalculados = [];
+
+    if (deveSincronizar && Array.isArray(this.ctrl.bancoDados) && this.ctrl.bancoDados.length > 0) {
+      const estadoAnterior = new Map(
+        this.ctrl.bancoDados.map(it => [String(it.id).trim(), { progresso: it.progresso, etapa: it.etapa }])
+      );
       this.ctrl.recalcularProgressoTodasAtividades(false);
+      this.ctrl.bancoDados.forEach(it => {
+        const ant = estadoAnterior.get(String(it.id).trim());
+        if (!ant || ant.progresso !== it.progresso || ant.etapa !== it.etapa) {
+          itensRecalculados.push(it);
+        }
+      });
     }
 
     // Atualiza textos de cabeçalho imediatamente na UI
@@ -797,8 +809,8 @@ class ModaisComponent {
     this.fecharModalConfiguracoes();
     this.ctrl.atualizarPainelExecutivo();
 
-    // Grava diretamente no Firebase (sem depender de autoSaveToggle e sem chamar salvarNoLocalStorage)
-    await this.ctrl.salvarNoExcel(false, null, 'config');
+    // Grava configurações e somente as atividades cujo progresso/etapa realmente mudou
+    await this.ctrl.salvarConfiguracoesCloud(itensRecalculados);
     this.ctrl.exibirToast('Configurações salvas e sincronizadas com o Firebase!', 'sucesso');
   }
 
@@ -1189,7 +1201,7 @@ class ModaisComponent {
       this.renderizarEtapasDetalheModal();
     }
 
-    await this.ctrl.salvarNoExcel(false, item.id, 'upsert');
+    await this.ctrl.salvarAtividadeCloud(item.id, { atualizarContador: false });
     }
 
   filtrarEtapasDetalheModal() {
@@ -1852,6 +1864,7 @@ class ModaisComponent {
     this.editandoId = null;
     this.ctrl.atualizarListasDeFiltro();
     const proximoId = this.ctrl.gerarProximoId();
+    this.idSugeridoAutomatico = proximoId;
     const hojeISO = window.DataUtils ? window.DataUtils.obterDataHojeISO() : new Date().toISOString().slice(0, 10);
 
     this.ctrl._setText('modalTitulo', 'Cadastrar Atividade');
@@ -2038,17 +2051,34 @@ class ModaisComponent {
   }
 
   fecharModalForm() {
+    this.idSugeridoAutomatico = null;
     document.getElementById('modalFormulario')?.classList.add('hidden');
     this.fecharPopupMesAno();
     this.limparRascunhoForm();
-    if (this.ctrl.pendenciaSincronizacaoExterna) {
-      this.ctrl.aplicarSincronizacaoExterna();
+  }
+
+  async _resolverIdParaCriacao(idInformado) {
+    if (this.editandoId) {
+      return { id: idInformado, atualizarContador: false };
     }
+
+    const manteveSugerido = this.idSugeridoAutomatico !== null && String(idInformado).trim() === String(this.idSugeridoAutomatico).trim();
+    if (manteveSugerido && this.ctrl.firebaseService && this.ctrl.firebaseService.usuarioAtual) {
+      try {
+        const idsAtuais = (this.ctrl.bancoDados || []).map(x => x.id);
+        const idAtomico = await this.ctrl.firebaseService.gerarProximoIdAtomico(idsAtuais);
+        return { id: idAtomico, atualizarContador: false };
+      } catch (e) {
+        console.warn('Falha ao gerar ID atômico no submit, mantendo ID local:', e);
+      }
+    }
+
+    return { id: idInformado, atualizarContador: true };
   }
 
   async salvarItemForm(event) {
     event.preventDefault();
-    const id = document.getElementById('inputId')?.value.trim();
+    let id = document.getElementById('inputId')?.value.trim();
     const titulo = document.getElementById('inputTitulo')?.value.trim();
     const macroCadeiaValor = (document.getElementById('inputMacroCadeiaValor')?.value || '').trim();
     const cadeiaValor = document.getElementById('inputCadeiaValor')?.value.trim();
@@ -2120,6 +2150,9 @@ class ModaisComponent {
       this.ctrl.configuracoes.equipes.push(equipe);
     }
 
+    const { id: idResolvido, atualizarContador } = await this._resolverIdParaCriacao(id);
+    id = idResolvido;
+
     const registro = {
       id, titulo, macroCadeiaValor, cadeiaValor, area, equipe, prioridade, status,
       responsavel, liderTechProtheus, liderTechWebtrade, desenvolvedor,
@@ -2153,12 +2186,12 @@ class ModaisComponent {
     this.fecharModalForm();
     this.limparRascunhoForm();
 
-    await this.ctrl.salvarNoExcel(false, id, 'upsert');
+    await this.ctrl.salvarAtividadeCloud(id, { atualizarContador });
   }
 
   async salvarPendenciaForm(event) {
     event.preventDefault();
-    const id = document.getElementById('inputId')?.value.trim();
+    let id = document.getElementById('inputId')?.value.trim();
     const titulo = document.getElementById('inputPendTitulo')?.value.trim();
     const macroCadeiaValor = (document.getElementById('inputPendMacroCadeiaValor')?.value || '').trim();
     const cadeiaValor = (document.getElementById('inputPendCadeiaValor')?.value || '').trim();
@@ -2188,6 +2221,9 @@ class ModaisComponent {
     }
 
     const progresso = (status === 'Concluído' || conclusao) ? 100 : 0;
+
+    const { id: idResolvido, atualizarContador } = await this._resolverIdParaCriacao(id);
+    id = idResolvido;
 
     const registro = {
       id,
@@ -2241,7 +2277,7 @@ class ModaisComponent {
     this.fecharModalForm();
     this.limparRascunhoForm();
 
-    await this.ctrl.salvarNoExcel(false, id, 'upsert');
+    await this.ctrl.salvarAtividadeCloud(id, { atualizarContador });
   }
 
   // ================= MODAL DE EXCLUSÃO =================
@@ -2273,7 +2309,7 @@ class ModaisComponent {
     this.ctrl.configurarRedimensionamentoTabela();
     this.ctrl.atualizarPainelExecutivo();
 
-    await this.ctrl.salvarNoExcel(false, idExcluido, 'delete');
+    await this.ctrl.excluirAtividadeCloud(idExcluido);
   }
 
   // ================= MODAL PREVIEW CÉLULAS EXCEL =================

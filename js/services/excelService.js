@@ -14,7 +14,7 @@ class ExcelService {
   }
 
   async tentarRestaurarSessaoAposF5() {
-    if (!this.isSupported) return null;
+    if (!this.isSupported || !window.idbHelper) return null;
     const handleSalvo = await window.idbHelper.recuperarHandle();
     if (!handleSalvo) return null;
 
@@ -78,8 +78,6 @@ class ExcelService {
     this.nomeArquivo = file.name;
     this.ultimoTimestampModificacao = file.lastModified;
 
-    await window.idbHelper.salvarHandle(handle);
-
     const buffer = await file.arrayBuffer();
     this.verificarSheetJsDisponivel();
     const workbook = XLSX.read(buffer, { type: 'array' });
@@ -90,8 +88,8 @@ class ExcelService {
     return { dados, configs, nome: this.nomeArquivo };
   }
 
-  async relerArquivoDoDisco() {
-    if (!this.fileHandle || this.isWriting) return null;
+  async relerArquivoDoDisco(ignorarTravaEscrita = false) {
+    if (!this.fileHandle || (this.isWriting && !ignorarTravaEscrita)) return null;
     try {
       const file = await this.fileHandle.getFile();
       this.nomeArquivo = file.name;
@@ -140,7 +138,9 @@ class ExcelService {
 
     this.fileHandle = handle;
     this.nomeArquivo = handle.name;
-    await window.idbHelper.salvarHandle(handle);
+    if (window.idbHelper) {
+      await window.idbHelper.salvarHandle(handle);
+    }
     await this.salvarDadosNoHandle(dadosIniciais, configsIniciais);
 
     const file = await handle.getFile();
@@ -330,7 +330,7 @@ class ExcelService {
       const autorizado = await this.garantirPermissaoEscrita();
       if (!autorizado) throw new Error('Permissão de escrita não autorizada.');
 
-      const versaoDisco = await this.relerArquivoDoDisco();
+      const versaoDisco = await this.relerArquivoDoDisco(true);
       let dadosFinais = versaoDisco && Array.isArray(versaoDisco.dados) && versaoDisco.dados.length > 0
         ? [...versaoDisco.dados]
         : [...dadosLocais];

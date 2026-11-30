@@ -24,9 +24,6 @@ class AppController {
     this.modaisComponent = typeof window.ModaisComponent === 'function'
       ? new window.ModaisComponent(this)
       : null;
-    this.reportComponent = typeof window.ReportComponent === 'function'
-      ? new window.ReportComponent(this)
-      : null;
     this.visaoExecutivaComponent = typeof window.VisaoExecutivaComponent === 'function'
       ? new window.VisaoExecutivaComponent(this)
       : null;
@@ -44,8 +41,12 @@ class AppController {
     this.itensFiltradosAtuais = [];
 
     this.pendenciaSincronizacaoExterna = false;
-    this.isSaving = false;
+    this._savingCount = 0;
     this.primeiraCargaFirebaseConcluida = false;
+  }
+
+  get isSaving() {
+    return this._savingCount > 0;
   }
 
   // --- Pontes de Sincronização (Getters & Setters) ---
@@ -122,6 +123,9 @@ class AppController {
   }
 
   formatarDataBR(dataStr) {
+    if (window.DataUtils && typeof window.DataUtils.formatarDataBR === 'function') {
+      return window.DataUtils.formatarDataBR(dataStr);
+    }
     if (!dataStr) return '--';
     const d = this.parseData(dataStr);
     if (!d) return dataStr;
@@ -349,10 +353,13 @@ class AppController {
   }
 
   // --- Persistência Unificada (Firebase Firestore) ---
-  async salvarNoExcel(manual = false, idModificado = null, acao = 'upsert') {
-    if (this.isSaving) return;
-    this.isSaving = true;
+  async _executarGravacaoCloud(operacao, { manual = false, msgSucesso = 'Dados sincronizados com o Firebase!' } = {}) {
+    if (!this.firebaseService || !this.firebaseService.usuarioAtual) {
+      this.exibirToast('Faça login para salvar alterações na nuvem.', 'erro');
+      return false;
+    }
 
+    this._savingCount++;
     const btn = document.getElementById('btnSalvarManual');
     btn?.classList.add('pulse-save');
 
@@ -360,43 +367,81 @@ class AppController {
     this.normalizarEtapasConfiguracao();
 
     try {
-      if (!this.firebaseService || !this.firebaseService.usuarioAtual) {
-        this.exibirToast('Faça login para salvar alterações na nuvem.', 'erro');
-        return;
-      }
-
       this.atualizarBadgeConexaoFirebase(this.firebaseService.usuarioAtual, true);
-      const normalizar = id => (window.DataUtils ? window.DataUtils.normalizarId(id) : String(id || '').trim());
-
-      if (idModificado !== null && idModificado !== undefined) {
-        const idBusca = normalizar(idModificado);
-        if (acao === 'delete') {
-          await this.firebaseService.excluirAtividade(idBusca);
-        } else {
-          const item = this.bancoDados.find(x => normalizar(x.id) === idBusca);
-          if (item) {
-            await this.firebaseService.salvarAtividade(item, this.configuracoes.etapas);
-          }
-        }
-      } else {
-        // Grava configurações e eventuais alterações em lote
-        await this.firebaseService.salvarConfiguracoes(this.configuracoes);
-        if (this.bancoDados.length > 0) {
-          await this.firebaseService.importarEmLote(this.bancoDados, null);
-        }
-      }
-
+      await operacao();
       this.atualizarHorarioSincronizacao();
-      this.atualizarBadgeConexaoFirebase(this.firebaseService.usuarioAtual, false);
-      if (manual) this.exibirToast('Dados sincronizados com o Firebase!', 'sucesso');
+      this.atualizarBadgeConexaoFirebase(this.firebaseService.usuarioAtual, this._savingCount > 1);
+      if (manual) this.exibirToast(msgSucesso, 'sucesso');
+      return true;
     } catch (err) {
       console.error('Erro ao salvar no Firebase:', err);
       this.atualizarBadgeConexaoFirebase(this.firebaseService?.usuarioAtual, false);
       this.exibirToast('Erro ao salvar no Firebase. Verifique sua conexão ou permissões.', 'erro');
+      return false;
     } finally {
-      this.isSaving = false;
-      if (btn) setTimeout(() => btn.classList.remove('pulse-save'), 300);
+      this._savingCount = Math.max(0, this._savingCount - 1);
+      if (this._savingCount === 0 && btn) {
+        setTimeout(() => btn.classList.remove('pulse-save'), 300);
+      }
     }
+  }
+
+  async salvarAtividadeCloud(idModificado, opcoes = {}) {
+    const normalizar = id => (window.DataUtils ? window.DataUtils.normalizarId(id) : String(id || '').trim());
+    const idBusca = normalizar(idModificado);
+    const item = this.bancoDados.find(x => normalizar(x.id) === idBusca);
+    if (!item) return false;
+
+    return this._executarGravacaoCloud(async () => {
+      await this.firebaseService.salvarAtividade(item, this.configuracoes.etapas, opcoes);
+    }, { manual: Boolean(opcoes.manual) });
+  }
+
+  async excluirAtividadeCloud(idModificado) {
+    const normalizar = id => (window.DataUtils ? window.DataUtils.normalizarId(id) : String(id || '').trim());
+    const idBusca = normalizar(idModificado);
+    if (!idBusca) return false;
+
+    return this._executarGravacaoCloud(async () => {
+      await this.firebaseService.excluirAtividade(idBusca);
+    });
+  }
+
+  async salvarConfiguracoesCloud(itensRecalculados = []) {
+    return this._executarGravacaoCloud(async () => {
+      await this.firebaseService.salvarConfiguracoes(this.configuracoes);
+      if (Array.isArray(itensRecalculados) && itensRecalculados.length > 0) {
+        await this.firebaseService.salvarLoteAtividades(itensRecalculados, this.configuracoes.etapas, { atualizarContador: false });
+      }
+    });
+  }
+
+  async salvarLoteAtividadesCloud(itensAlterados = [], opcoes = {}) {
+    if (!Array.isArray(itensAlterados) || itensAlterados.length === 0) return true;
+    return this._executarGravacaoCloud(async () => {
+      await this.firebaseService.salvarLoteAtividades(itensAlterados, this.configuracoes.etapas, {
+        atualizarContador: Boolean(opcoes.atualizarContador)
+      });
+    }, { manual: Boolean(opcoes.manual) });
+  }
+
+  // Wrapper retrocompatível para chamadas legadas de persistência
+  async salvarNoExcel(manual = false, idModificado = null, acao = 'upsert') {
+    if (idModificado !== null && idModificado !== undefined) {
+      if (acao === 'delete') {
+        return this.excluirAtividadeCloud(idModificado);
+      }
+      return this.salvarAtividadeCloud(idModificado, { manual });
+    }
+    if (acao === 'config') {
+      return this.salvarConfiguracoesCloud([]);
+    }
+    return this._executarGravacaoCloud(async () => {
+      await this.firebaseService.salvarConfiguracoes(this.configuracoes);
+      if (this.bancoDados.length > 0) {
+        await this.firebaseService.salvarLoteAtividades(this.bancoDados, this.configuracoes.etapas, { atualizarContador: false });
+      }
+    }, { manual });
   }
 
   // --- Importação e Exportação Excel (.xlsx) ---
@@ -502,11 +547,6 @@ class AppController {
         this.renderizarRoadmap();
         this.atualizarHorarioSincronizacao();
         this.atualizarBadgeConexaoFirebase(this.firebaseService.usuarioAtual, hasPendingWrites);
-
-        if (this.reportComponent && this.visaoAtiva === 'report') {
-          this.reportComponent.popularFiltrosDropdown();
-          this.reportComponent.aplicarFiltros(false);
-        }
       },
       onConfiguracoesChange: (cfgRemota) => {
         if (!cfgRemota) return;
@@ -603,10 +643,6 @@ class AppController {
       if (valAtual) elFiltroPrio.value = valAtual;
     }
 
-    if (this.reportComponent) {
-      this.reportComponent.popularDropdownPrioridades();
-      this.reportComponent.popularDropdownStatus();
-    }
     if (this.roadmapComponent) {
       this.roadmapComponent.popularDropdownPrioridadesRoadmap();
     }
@@ -665,7 +701,7 @@ class AppController {
     toast.className = `${cores[tipo] || cores.info} border px-4 py-2 rounded-lg text-xs flex items-center gap-2.5 pointer-events-auto max-w-sm transition-all duration-300 transform`;
     toast.innerHTML = `
       <i class="fa-solid ${icones[tipo] || icones.info} text-sm"></i>
-      <span class="flex-1 font-medium">${mensagem}</span>
+      <span class="flex-1 font-medium">${this.escapeHtml(mensagem)}</span>
     `;
 
     container.appendChild(toast);
@@ -683,13 +719,11 @@ class AppController {
     const btnExec = document.getElementById('tabNavExecutivo');
     const btnAtiv = document.getElementById('tabNavAtividades');
     const btnRoad = document.getElementById('tabNavRoadmap');
-    const btnRepo = document.getElementById('tabNavReport');
 
     [
       { btn: btnExec, icon: 'fa-chart-pie' },
       { btn: btnAtiv, icon: 'fa-table-list' },
-      { btn: btnRoad, icon: 'fa-timeline' },
-      { btn: btnRepo, icon: 'fa-table-columns' }
+      { btn: btnRoad, icon: 'fa-timeline' }
     ].forEach(item => {
       if (item.btn) {
         item.btn.className = 'group relative py-2.5 px-3.5 text-xs font-medium flex items-center gap-2 border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition';
@@ -701,7 +735,6 @@ class AppController {
     document.getElementById('visaoPainelExecutivo')?.classList.add('hidden');
     document.getElementById('visaoDetalheAtividades')?.classList.add('hidden');
     document.getElementById('visaoRoadmap')?.classList.add('hidden');
-    document.getElementById('visaoReport')?.classList.add('hidden');
 
     if (visao === 'executivo') {
       if (btnExec) {
@@ -731,18 +764,6 @@ class AppController {
       this.atualizarGradeTemporalRoadmap();
       this.renderizarRoadmap();
       setTimeout(() => this.recentralizarHojeRoadmap(), 120);
-    } else if (visao === 'report') {
-      if (btnRepo) {
-        btnRepo.className = 'group relative py-2.5 px-3.5 text-xs font-semibold flex items-center gap-2 border-b-2 border-emerald-600 text-emerald-700 transition';
-        const icon = btnRepo.querySelector('i');
-        if (icon) icon.className = 'fa-solid fa-table-columns text-emerald-600';
-      }
-      document.getElementById('visaoReport')?.classList.remove('hidden');
-      if (this.reportComponent) {
-        this.reportComponent.popularFiltrosDropdown();
-        this.reportComponent.aplicarFiltros();
-        this.reportComponent.renderizar();
-      }
     }
   }
 
@@ -933,18 +954,9 @@ class AppController {
   aoAlterarObsEtapa(i, v) { if (this.modaisComponent) this.modaisComponent.aoAlterarObsEtapa(i, v); }
   adicionarNovaEtapaSequencial() { if (this.modaisComponent) this.modaisComponent.adicionarNovaEtapaSequencial(); }
 
-  async abrirModalForm() {
+  abrirModalForm() {
     if (this.modaisComponent) {
       this.modaisComponent.abrirModalForm();
-      if (this.firebaseService && this.firebaseService.usuarioAtual) {
-        try {
-          const idsAtuais = this.bancoDados.map(x => x.id);
-          const idAtomico = await this.firebaseService.gerarProximoIdAtomico(idsAtuais);
-          this._setValue('inputId', idAtomico);
-        } catch (e) {
-          console.warn('Usando fallback de ID sequencial:', e);
-        }
-      }
     }
   }
   abrirModalEdicao(id) { if (this.modaisComponent) this.modaisComponent.abrirModalEdicao(id); }

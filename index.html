@@ -203,7 +203,7 @@
       <div class="flex items-center flex-wrap gap-2">
         <div id="fileStatusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600 transition-colors">
           <span id="statusIndicatorDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
-          <span id="statusIndicatorText" class="font-mono text-[11px] truncate max-w-[170px]">Memória (Sem .xlsx)</span>
+          <span id="statusIndicatorText" class="font-mono text-[11px] truncate max-w-[170px]">Conectando...</span>
         </div>
 
         <button 
@@ -211,21 +211,10 @@
           onclick="app.abrirModalConfiguracoes()"
           id="btnConfigGlobal"
           class="bg-white hover:bg-slate-50 border border-slate-200 active:scale-95 transition text-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 shadow-2xs hover:border-slate-300 group"
-          title="Configurações da Planilha Excel"
+          title="Configurações do Sistema"
         >
           <i class="fa-solid fa-gear text-slate-500 group-hover:text-slate-800 transition-transform duration-300 group-hover:rotate-45 text-xs"></i>
           <span class="hidden sm:inline font-medium">Configurações</span>
-        </button>
-
-        <button 
-          type="button"
-          onclick="app.reautorizarPermissao()" 
-          id="btnReautorizar"
-          class="hidden bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 active:scale-95 transition px-3 py-1.5 rounded-lg text-xs font-semibold items-center gap-1.5 shadow-2xs animate-pulse"
-          title="Clique para reconfirmar a permissão de gravação"
-        >
-          <i class="fa-solid fa-key text-amber-600"></i>
-          <span>Reconectar Permissão</span>
         </button>
 
         <button 
@@ -306,35 +295,6 @@
           </span>
         </div>
 
-      </div>
-    </div>
-
-    <!-- ================= BANNER DE ALTERAÇÕES EXTERNAS (AUTO-SYNC) ================= -->
-    <div id="bannerSyncExterno" class="hidden bg-slate-900 border-b border-blue-500/30 text-white text-xs px-4 py-2 sticky top-[89px] z-20 shadow-md">
-      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex items-center gap-2 text-slate-200">
-          <span class="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
-          <i class="fa-solid fa-cloud-arrow-down text-blue-400 text-sm"></i>
-          <span>A planilha física foi modificada no disco por outro usuário. O seu rascunho atual em digitação está seguro.</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <button 
-            type="button" 
-            onclick="app.aplicarSincronizacaoExterna()" 
-            class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-3 py-1 rounded-md text-[11px] shadow-2xs transition active:scale-95 flex items-center gap-1.5"
-          >
-            <i class="fa-solid fa-rotate text-[10px]"></i>
-            <span>Atualizar Dados de Fundo</span>
-          </button>
-          <button 
-            type="button" 
-            onclick="app.ignorarBannerSyncExterno()" 
-            class="text-slate-400 hover:text-white px-1.5 py-1 text-xs transition" 
-            title="Dispensar este aviso"
-          >
-            <i class="fa-solid fa-xmark"></i>
-          </button>
-        </div>
       </div>
     </div>
   </header>
@@ -2774,7 +2734,7 @@
           </div>
           <div>
             <h3 id="modalExclusaoTitulo" class="font-semibold text-sm sm:text-base text-slate-900 leading-tight">Excluir atividade?</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Confirmação de exclusão da planilha</p>
+            <p class="text-xs text-slate-500 mt-0.5">Confirmação de exclusão permanente</p>
           </div>
         </div>
         <button type="button" onclick="app.fecharModalExclusao()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition" aria-label="Fechar confirmação">
@@ -2794,7 +2754,7 @@
         </div>
 
         <p class="text-xs text-slate-500 leading-relaxed">
-          Esta linha será removida permanentemente de todas as abas do seu arquivo <span class="font-medium text-slate-700">.xlsx</span> no computador.
+          Este registro será removido permanentemente do banco de dados <span class="font-medium text-slate-700">Firebase</span>.
         </p>
       </div>
 
@@ -2812,7 +2772,7 @@
           class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition active:scale-95 flex items-center gap-1.5"
         >
           <i class="fa-solid fa-trash-can text-xs"></i>
-          <span>Excluir do Excel</span>
+          <span>Excluir atividade</span>
         </button>
       </div>
 
@@ -2998,7 +2958,6 @@
   <script src="js/constants/config.js"></script>
   <script src="js/constants/firebaseConfig.js"></script>
   <script src="js/utils/dataUtils.js"></script>
-  <script src="js/services/idbService.js"></script>
   <script src="js/services/excelService.js"></script>
   <script src="js/services/firebaseService.js"></script>
 
