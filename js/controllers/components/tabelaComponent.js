@@ -544,6 +544,42 @@ class TabelaComponent {
       });
     });
     this.restaurarLargurasColunasTabela();
+    this.configurarScrollEncadeadoTabela();
+  }
+
+  configurarScrollEncadeadoTabela() {
+    const wrapper = document.getElementById('containerTabelaWrapper');
+    const secao = document.querySelector('#visaoDetalheAtividades > section');
+    if (!wrapper || !secao || wrapper.dataset.wheelBound) return;
+    wrapper.dataset.wheelBound = 'true';
+
+    wrapper.addEventListener('wheel', (e) => {
+      if (!document.body.classList.contains('modo-tabela-fixa')) return;
+      if (window.innerWidth < 640 || window.innerHeight < 540) return;
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+
+      const deltaY = e.deltaMode === 1
+        ? e.deltaY * 32
+        : (e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY);
+
+      const margemTopo = 8;
+      const topoSecao = secao.getBoundingClientRect().top;
+      const maxScrollPagina = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+      if (deltaY > 0 && topoSecao > margemTopo + 1 && window.scrollY < maxScrollPagina - 1) {
+        e.preventDefault();
+        const faltaParaTravar = Math.max(0, topoSecao - margemTopo);
+        const avancarPagina = Math.min(deltaY, faltaParaTravar);
+        window.scrollBy(0, avancarPagina);
+        const restante = deltaY - avancarPagina;
+        if (restante > 0) {
+          wrapper.scrollTop += restante;
+        }
+      } else if (deltaY < 0 && wrapper.scrollTop <= 0 && window.scrollY > 0) {
+        e.preventDefault();
+        window.scrollBy(0, deltaY);
+      }
+    }, { passive: false });
   }
 
   salvarLargurasColunasTabela() {

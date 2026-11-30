@@ -144,31 +144,19 @@
       box-shadow: inset 0 -1px 0 #e2e8f0;
     }
 
-    /* Layout travado na viewport apenas na aba Detalhe das Atividades */
+    /* Aba Detalhe das Atividades: ao rolar a página, o header e os cards KPI sobem
+       e somem; a barra de filtros/botões trava no topo e o rodapé trava na base */
     @media (min-width: 640px) and (min-height: 540px) {
-      body.modo-tabela-fixa {
-        height: 100vh;
-        height: 100dvh;
-        min-height: 0;
-        overflow: hidden;
-      }
       body.modo-tabela-fixa > header {
-        flex-shrink: 0;
+        position: relative;
       }
       body.modo-tabela-fixa > main {
-        min-height: 0;
-        overflow: hidden;
-      }
-      body.modo-tabela-fixa > main > section:first-child {
-        flex-shrink: 0;
-      }
-      body.modo-tabela-fixa #visaoDetalheAtividades {
-        min-height: 0;
-        overflow: hidden;
+        padding-bottom: 8px;
       }
       body.modo-tabela-fixa #visaoDetalheAtividades > section {
-        min-height: 0;
-        height: 100%;
+        height: calc(100vh - 16px);
+        height: calc(100dvh - 16px);
+        min-height: 480px;
       }
       body.modo-tabela-fixa #containerTabelaWrapper {
         min-height: 0;
