@@ -3,6 +3,8 @@ class AtualizacaoMassaComponent {
   constructor(controller) {
     this.ctrl = controller;
     this.idsSelecionados = new Set();
+    this.etapasSelecionadas = new Map(); // Map<idAtividade, Set<idxEtapa>>
+    this.atividadesExpandidas = new Set();
     this.regras = [];
     this.ultimaSimulacao = null;
     this.termoBuscaAtividades = '';
@@ -39,11 +41,21 @@ class AtualizacaoMassaComponent {
     this.termoBuscaAtividades = '';
     this.ultimaSimulacao = null;
 
-    // Pré-seleciona automaticamente as atividades filtradas na tabela
+    // Pré-seleciona automaticamente as atividades filtradas na tabela e suas respectivas etapas
     const baseInicial = (this.ctrl.itensFiltradosAtuais && this.ctrl.itensFiltradosAtuais.length > 0)
       ? this.ctrl.itensFiltradosAtuais
       : (this.ctrl.bancoDados || []);
-    this.idsSelecionados = new Set(baseInicial.map(it => String(it.id).trim()));
+    this._selecionarListaCompleta(baseInicial);
+
+    // Se houver poucas atividades filtradas, expande automaticamente para facilitar visualização das etapas
+    this.atividadesExpandidas = new Set();
+    if (baseInicial.length <= 5) {
+      baseInicial.forEach(it => {
+        if (Array.isArray(it.etapasCiclo) && it.etapasCiclo.length > 0) {
+          this.atividadesExpandidas.add(String(it.id).trim());
+        }
+      });
+    }
 
     if (this.regras.length === 0) {
       this.regras = [this._criarRegraPadrao()];
@@ -114,84 +126,292 @@ class AtualizacaoMassaComponent {
     return [...new Set(lista.filter(Boolean))];
   }
 
-  // ================= SELEÇÃO DE ATIVIDADES =================
+  // ================= SELEÇÃO DE ATIVIDADES E ETAPAS =================
+  _obterAtividadePorId(idStr) {
+    return (this.ctrl.bancoDados || []).find(it => String(it.id).trim() === idStr) || null;
+  }
+
+  _selecionarListaCompleta(lista) {
+    this.idsSelecionados = new Set();
+    this.etapasSelecionadas = new Map();
+    (lista || []).forEach(it => {
+      const idStr = String(it.id).trim();
+      this.idsSelecionados.add(idStr);
+      const etapas = Array.isArray(it.etapasCiclo) ? it.etapasCiclo : [];
+      if (etapas.length > 0) {
+        this.etapasSelecionadas.set(idStr, new Set(etapas.map((_, idx) => idx)));
+      }
+    });
+  }
+
+  _contarEtapasSelecionadas() {
+    let total = 0;
+    this.etapasSelecionadas.forEach(set => { total += set.size; });
+    return total;
+  }
+
+  _obterAtividadesComAlgumaSelecao() {
+    const ids = new Set(this.idsSelecionados);
+    this.etapasSelecionadas.forEach((set, id) => {
+      if (set.size > 0) ids.add(id);
+    });
+    return ids.size;
+  }
+
   filtrarListaAtividades(termo) {
     this.termoBuscaAtividades = String(termo || '').toLowerCase().trim();
     this.renderizarListaAtividades();
   }
 
+  toggleExpandirAtividade(id) {
+    const idStr = String(id).trim();
+    if (this.atividadesExpandidas.has(idStr)) {
+      this.atividadesExpandidas.delete(idStr);
+    } else {
+      this.atividadesExpandidas.add(idStr);
+    }
+    this.renderizarListaAtividades();
+  }
+
+  alternarExpandirTodas() {
+    const comEtapas = (this.ctrl.bancoDados || [])
+      .filter(it => Array.isArray(it.etapasCiclo) && it.etapasCiclo.length > 0)
+      .map(it => String(it.id).trim());
+    const todasExpandidas = comEtapas.length > 0 && comEtapas.every(id => this.atividadesExpandidas.has(id));
+    if (todasExpandidas) {
+      this.atividadesExpandidas.clear();
+    } else {
+      this.atividadesExpandidas = new Set(comEtapas);
+    }
+    this.renderizarListaAtividades();
+  }
+
   alternarAtividade(id, checado) {
     const idStr = String(id).trim();
-    if (checado) this.idsSelecionados.add(idStr);
-    else this.idsSelecionados.delete(idStr);
-    this.atualizarContadorAtividades();
+    const item = this._obterAtividadePorId(idStr);
+    const etapas = Array.isArray(item?.etapasCiclo) ? item.etapasCiclo : [];
+
+    if (checado) {
+      this.idsSelecionados.add(idStr);
+      if (etapas.length > 0) {
+        this.etapasSelecionadas.set(idStr, new Set(etapas.map((_, idx) => idx)));
+      }
+    } else {
+      this.idsSelecionados.delete(idStr);
+      this.etapasSelecionadas.delete(idStr);
+    }
+
+    this.renderizarListaAtividades();
+    this.limparPrevia();
+  }
+
+  alternarEtapa(id, idxEtapa, checado) {
+    const idStr = String(id).trim();
+    const idx = Number(idxEtapa);
+    const item = this._obterAtividadePorId(idStr);
+    const totalEtapas = Array.isArray(item?.etapasCiclo) ? item.etapasCiclo.length : 0;
+
+    let setEtapas = this.etapasSelecionadas.get(idStr);
+    if (!setEtapas) {
+      setEtapas = new Set();
+      this.etapasSelecionadas.set(idStr, setEtapas);
+    }
+
+    if (checado) {
+      setEtapas.add(idx);
+    } else {
+      setEtapas.delete(idx);
+    }
+
+    if (setEtapas.size === 0) {
+      this.etapasSelecionadas.delete(idStr);
+      this.idsSelecionados.delete(idStr);
+    } else if (totalEtapas > 0 && setEtapas.size === totalEtapas) {
+      this.idsSelecionados.add(idStr);
+    } else {
+      this.idsSelecionados.delete(idStr);
+    }
+
+    this.renderizarListaAtividades();
     this.limparPrevia();
   }
 
   selecionarFiltradasTabela() {
     const lista = this.ctrl.itensFiltradosAtuais || [];
-    this.idsSelecionados = new Set(lista.map(it => String(it.id).trim()));
+    this._selecionarListaCompleta(lista);
     this.renderizarListaAtividades();
     this.limparPrevia();
   }
 
   selecionarTodasBanco() {
     const lista = this.ctrl.bancoDados || [];
-    this.idsSelecionados = new Set(lista.map(it => String(it.id).trim()));
+    this._selecionarListaCompleta(lista);
     this.renderizarListaAtividades();
     this.limparPrevia();
   }
 
   limparSelecaoAtividades() {
     this.idsSelecionados.clear();
+    this.etapasSelecionadas.clear();
     this.renderizarListaAtividades();
     this.limparPrevia();
   }
 
   atualizarContadorAtividades() {
-    const total = (this.ctrl.bancoDados || []).length;
-    this.ctrl._setText('badgeQtdAtividadesMassa', `${this.idsSelecionados.size} de ${total} selecionadas`);
+    const totalAtiv = (this.ctrl.bancoDados || []).length;
+    const qtdAtiv = this._obterAtividadesComAlgumaSelecao();
+    const qtdEtapas = this._contarEtapasSelecionadas();
+    const texto = qtdEtapas > 0
+      ? `${qtdAtiv}/${totalAtiv} ativ. • ${qtdEtapas} etapa(s)`
+      : `${qtdAtiv} de ${totalAtiv} selecionadas`;
+    this.ctrl._setText('badgeQtdAtividadesMassa', texto);
+
+    const btnExp = document.getElementById('btnToggleExpandirEtapasMassa');
+    if (btnExp) {
+      const comEtapas = (this.ctrl.bancoDados || [])
+        .filter(it => Array.isArray(it.etapasCiclo) && it.etapasCiclo.length > 0)
+        .map(it => String(it.id).trim());
+      const todasExpandidas = comEtapas.length > 0 && comEtapas.every(id => this.atividadesExpandidas.has(id));
+      btnExp.innerText = todasExpandidas ? 'Recolher etapas' : 'Expandir etapas';
+    }
   }
 
   renderizarListaAtividades() {
     const container = document.getElementById('listaAtividadesMassa');
     if (!container) return;
 
+    const scrollAnterior = container.scrollTop;
     const banco = this.ctrl.bancoDados || [];
+    const termo = this.termoBuscaAtividades;
+
     const filtradas = banco.filter(item => {
-      if (!this.termoBuscaAtividades) return true;
-      const texto = `${item.id} ${item.titulo} ${item.cadeiaValor} ${item.area || ''} ${item.responsavel} ${item.status}`.toLowerCase();
-      return texto.includes(this.termoBuscaAtividades);
+      if (!termo) return true;
+      const textoAtiv = `${item.id} ${item.titulo} ${item.cadeiaValor} ${item.area || ''} ${item.responsavel} ${item.status}`.toLowerCase();
+      if (textoAtiv.includes(termo)) return true;
+      const etapas = Array.isArray(item.etapasCiclo) ? item.etapasCiclo : [];
+      return etapas.some(et => {
+        const textoEt = `${et.nome || ''} ${et.titulo || ''} ${et.subetapa || ''} ${et.responsavel || ''}`.toLowerCase();
+        return textoEt.includes(termo);
+      });
     });
 
     this.atualizarContadorAtividades();
 
     if (filtradas.length === 0) {
-      container.innerHTML = `<div class="p-4 text-center text-slate-400 text-xs">Nenhuma atividade encontrada para a busca.</div>`;
+      container.innerHTML = `<div class="p-4 text-center text-slate-400 text-xs">Nenhuma atividade ou etapa encontrada para a busca.</div>`;
       return;
     }
 
     container.innerHTML = filtradas.map(item => {
       const idStr = String(item.id).trim();
-      const checado = this.idsSelecionados.has(idStr);
+      const etapas = Array.isArray(item.etapasCiclo) ? item.etapasCiclo : [];
+      const temEtapas = etapas.length > 0;
+      const setEtapas = this.etapasSelecionadas.get(idStr);
+      const qtdEtapasSel = setEtapas ? setEtapas.size : 0;
+
+      const checado = temEtapas
+        ? (qtdEtapasSel === etapas.length && etapas.length > 0)
+        : this.idsSelecionados.has(idStr);
+      const indeterminado = temEtapas && qtdEtapasSel > 0 && qtdEtapasSel < etapas.length;
+
+      const buscaBateuEtapa = Boolean(termo) && temEtapas && etapas.some(et =>
+        `${et.nome || ''} ${et.titulo || ''} ${et.subetapa || ''} ${et.responsavel || ''}`.toLowerCase().includes(termo)
+      );
+      const expandida = temEtapas && (this.atividadesExpandidas.has(idStr) || buscaBateuEtapa);
+
+      const classePillEtapas = qtdEtapasSel === 0
+        ? 'bg-slate-100 text-slate-500 border-slate-200'
+        : (qtdEtapasSel === etapas.length
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-indigo-50 text-indigo-700 border-indigo-200');
+
+      const htmlEtapas = expandida ? `
+        <div class="bg-slate-50/80 border-t border-slate-100 divide-y divide-slate-100/90">
+          ${etapas.map((et, idx) => {
+            const etChecada = Boolean(setEtapas && setEtapas.has(idx));
+            const etConcluida = Boolean(et.concluida || (et.dataEntrega && String(et.dataEntrega).trim() !== ''));
+            const tituloEt = et.titulo ? ` — ${this.ctrl.escapeHtml(et.titulo)}` : '';
+            const subEt = et.subetapa ? `<span class="text-[10px] text-slate-500 bg-white border border-slate-200 px-1.5 py-0.2 rounded shrink-0">${this.ctrl.escapeHtml(et.subetapa)}</span>` : '';
+            const respEt = et.responsavel ? `<span class="text-[10px] text-slate-400 truncate max-w-[110px]" title="Responsável: ${this.ctrl.escapeHtml(et.responsavel)}">${this.ctrl.escapeHtml(et.responsavel)}</span>` : '';
+            const dtProg = et.dataProgramada ? `<span class="text-[10px] font-mono text-slate-400 shrink-0">${this.ctrl.escapeHtml(this.ctrl.formatarDataBR(et.dataProgramada))}</span>` : '';
+            return `
+              <label class="flex items-center justify-between gap-2 pl-9 pr-3 py-1.5 hover:bg-indigo-50/40 cursor-pointer transition select-none">
+                <span class="flex items-center gap-2 min-w-0">
+                  <input
+                    type="checkbox"
+                    ${etChecada ? 'checked' : ''}
+                    onchange="app.atualizacaoMassaComponent.alternarEtapa('${this.ctrl.escapeAttrJs(idStr)}', ${idx}, this.checked)"
+                    class="rounded text-indigo-600 focus:ring-0 cursor-pointer h-3.5 w-3.5 shrink-0"
+                  >
+                  <span class="font-mono text-[10px] font-semibold text-slate-400 shrink-0">#${idx + 1}</span>
+                  <span class="px-1.5 py-0.2 rounded text-[10px] font-semibold border ${this.ctrl.obterEstiloEtapa(et.nome)} shrink-0">${this.ctrl.escapeHtml(et.nome || 'Etapa')}</span>
+                  ${subEt}
+                  <span class="text-slate-700 text-[11px] truncate" title="${this.ctrl.escapeHtml((et.nome || '') + (et.titulo ? ' — ' + et.titulo : ''))}">${tituloEt ? tituloEt.slice(3) : '<span class="text-slate-400 italic">Sem título</span>'}</span>
+                </span>
+                <span class="flex items-center gap-2 shrink-0">
+                  ${respEt}
+                  ${dtProg}
+                  <span class="text-[10px] px-1.5 py-0.2 rounded font-medium border ${etConcluida ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}">
+                    ${etConcluida ? 'Concluída' : 'Pendente'}
+                  </span>
+                </span>
+              </label>
+            `;
+          }).join('')}
+        </div>
+      ` : '';
+
       return `
-        <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 hover:bg-slate-50 cursor-pointer transition select-none">
-          <span class="flex items-center gap-2 min-w-0">
-            <input
-              type="checkbox"
-              ${checado ? 'checked' : ''}
-              onchange="app.atualizacaoMassaComponent.alternarAtividade('${this.ctrl.escapeAttrJs(idStr)}', this.checked)"
-              class="rounded text-emerald-600 focus:ring-0 cursor-pointer h-3.5 w-3.5 shrink-0"
-            >
-            <span class="font-mono font-bold text-slate-700 text-[11px] shrink-0">#${this.ctrl.escapeHtml(idStr)}</span>
-            <span class="text-slate-800 font-medium text-xs truncate" title="${this.ctrl.escapeHtml(item.titulo)}">${this.ctrl.escapeHtml(item.titulo)}</span>
-          </span>
-          <span class="text-[10px] text-slate-500 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded shrink-0">
-            ${this.ctrl.escapeHtml(this.ctrl.normalizarStatus(item.status))}
-          </span>
-        </label>
+        <div>
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 hover:bg-slate-50 transition select-none">
+            <div class="flex items-center gap-1.5 min-w-0 flex-1">
+              ${temEtapas ? `
+                <button
+                  type="button"
+                  onclick="app.atualizacaoMassaComponent.toggleExpandirAtividade('${this.ctrl.escapeAttrJs(idStr)}')"
+                  class="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition shrink-0 cursor-pointer"
+                  title="${expandida ? 'Recolher etapas' : 'Expandir etapas'}"
+                >
+                  <i class="fa-solid ${expandida ? 'fa-chevron-down' : 'fa-chevron-right'} text-[10px]"></i>
+                </button>
+              ` : `<span class="w-5 h-5 shrink-0"></span>`}
+              <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  ${checado ? 'checked' : ''}
+                  ${indeterminado ? 'data-indeterminate="true"' : ''}
+                  onchange="app.atualizacaoMassaComponent.alternarAtividade('${this.ctrl.escapeAttrJs(idStr)}', this.checked)"
+                  class="rounded text-emerald-600 focus:ring-0 cursor-pointer h-3.5 w-3.5 shrink-0"
+                >
+                <span class="font-mono font-bold text-slate-700 text-[11px] shrink-0">#${this.ctrl.escapeHtml(idStr)}</span>
+                <span class="text-slate-800 font-medium text-xs truncate" title="${this.ctrl.escapeHtml(item.titulo)}">${this.ctrl.escapeHtml(item.titulo)}</span>
+              </label>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${temEtapas ? `
+                <button
+                  type="button"
+                  onclick="app.atualizacaoMassaComponent.toggleExpandirAtividade('${this.ctrl.escapeAttrJs(idStr)}')"
+                  class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border ${classePillEtapas} hover:brightness-95 transition cursor-pointer"
+                  title="Clique para selecionar etapas específicas desta atividade"
+                >
+                  ${qtdEtapasSel}/${etapas.length} ${etapas.length === 1 ? 'etapa' : 'etapas'}
+                </button>
+              ` : ''}
+              <span class="text-[10px] text-slate-500 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded shrink-0">
+                ${this.ctrl.escapeHtml(this.ctrl.normalizarStatus(item.status))}
+              </span>
+            </div>
+          </div>
+          ${htmlEtapas}
+        </div>
       `;
     }).join('');
+
+    container.querySelectorAll('input[data-indeterminate="true"]').forEach(chk => {
+      chk.indeterminate = true;
+    });
+    container.scrollTop = scrollAnterior;
   }
 
   // ================= CONSTRUTOR DE REGRAS DE × PARA =================
@@ -375,8 +595,8 @@ class AtualizacaoMassaComponent {
   }
 
   simularAtualizacao() {
-    if (this.idsSelecionados.size === 0) {
-      this.ctrl.exibirToast('Selecione pelo menos uma atividade.', 'erro');
+    if (this.idsSelecionados.size === 0 && this._contarEtapasSelecionadas() === 0) {
+      this.ctrl.exibirToast('Selecione pelo menos uma atividade ou etapa.', 'erro');
       return;
     }
 
@@ -386,13 +606,16 @@ class AtualizacaoMassaComponent {
 
     banco.forEach(item => {
       const idStr = String(item.id).trim();
-      if (!this.idsSelecionados.has(idStr)) return;
+      const atividadeSelecionada = this.idsSelecionados.has(idStr);
+      const setEtapas = this.etapasSelecionadas.get(idStr);
+      if (!atividadeSelecionada && (!setEtapas || setEtapas.size === 0)) return;
 
       this.regras.forEach(regra => {
         const meta = this._obterMetaCampo(regra.nivel, regra.campo);
         const novoValor = String(regra.para || '').trim();
 
         if (regra.nivel === 'atividade') {
+          if (!atividadeSelecionada) return;
           const atual = this._valorAtualFormatado(item, meta);
           if (this._regraBate(atual, regra.de) && atual !== novoValor) {
             idsAfetados.add(idStr);
@@ -406,15 +629,18 @@ class AtualizacaoMassaComponent {
             });
           }
         } else {
+          if (!setEtapas || setEtapas.size === 0) return;
           const etapas = Array.isArray(item.etapasCiclo) ? item.etapasCiclo : [];
           etapas.forEach((et, idxEt) => {
+            if (!setEtapas.has(idxEt)) return;
             const atual = this._valorAtualFormatado(et, meta);
             if (this._regraBate(atual, regra.de) && atual !== novoValor) {
               idsAfetados.add(idStr);
+              const sufixoTitulo = et.titulo ? ` — ${et.titulo}` : '';
               alteracoes.push({
                 id: idStr,
                 titulo: item.titulo,
-                alvo: `Etapa #${idxEt + 1} (${et.nome || ''})`,
+                alvo: `Etapa #${idxEt + 1} (${et.nome || ''}${sufixoTitulo})`,
                 campo: meta.rotulo,
                 de: atual || '(vazio)',
                 para: novoValor || '(vazio)'
@@ -477,7 +703,9 @@ class AtualizacaoMassaComponent {
 
     (this.ctrl.bancoDados || []).forEach(item => {
       const idStr = String(item.id).trim();
-      if (!this.idsSelecionados.has(idStr)) return;
+      const atividadeSelecionada = this.idsSelecionados.has(idStr);
+      const setEtapas = this.etapasSelecionadas.get(idStr);
+      if (!atividadeSelecionada && (!setEtapas || setEtapas.size === 0)) return;
 
       let mudouItem = false;
       let mudouEtapa = false;
@@ -487,14 +715,17 @@ class AtualizacaoMassaComponent {
         const novoValor = String(regra.para || '').trim();
 
         if (regra.nivel === 'atividade') {
+          if (!atividadeSelecionada) return;
           const atual = this._valorAtualFormatado(item, meta);
           if (this._regraBate(atual, regra.de) && atual !== novoValor) {
             item[meta.id] = meta.id === 'status' ? this.ctrl.normalizarStatus(novoValor) : novoValor;
             mudouItem = true;
           }
         } else {
+          if (!setEtapas || setEtapas.size === 0) return;
           const etapas = Array.isArray(item.etapasCiclo) ? item.etapasCiclo : [];
-          etapas.forEach(et => {
+          etapas.forEach((et, idxEt) => {
+            if (!setEtapas.has(idxEt)) return;
             const atual = this._valorAtualFormatado(et, meta);
             if (this._regraBate(atual, regra.de) && atual !== novoValor) {
               if (meta.tipo === 'statusEtapa') {

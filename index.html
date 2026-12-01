@@ -1232,7 +1232,7 @@
           </div>
           <div>
             <h3 id="tituloModalMassa" class="font-semibold text-sm">Atualização em Massa (De × Para)</h3>
-            <p class="text-[11px] text-slate-400">Selecione as atividades, defina as regras De × Para e simule antes de aplicar</p>
+            <p class="text-[11px] text-slate-400">Selecione as atividades ou etapas específicas, defina as regras De × Para e simule antes de aplicar</p>
           </div>
         </div>
         <button 
@@ -1247,14 +1247,16 @@
 
       <div class="p-5 overflow-y-auto space-y-5 text-xs flex-1">
         
-        <!-- Bloco 1: Seleção de Atividades -->
+        <!-- Bloco 1: Seleção de Atividades e Etapas -->
         <div class="space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-bold text-slate-800 flex items-center gap-1.5">
-              <i class="fa-solid fa-list-check text-emerald-600"></i> 1. Selecionar Atividades Alvo
+              <i class="fa-solid fa-list-check text-emerald-600"></i> 1. Selecionar Atividades e Etapas Alvo
               <span id="badgeQtdAtividadesMassa" class="text-[10px] font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full">0 selecionadas</span>
             </span>
-            <div class="flex items-center gap-2 text-[11px]">
+            <div class="flex items-center flex-wrap gap-2 text-[11px]">
+              <button type="button" id="btnToggleExpandirEtapasMassa" onclick="app.atualizacaoMassaComponent.alternarExpandirTodas()" class="text-indigo-700 hover:underline font-medium cursor-pointer">Expandir etapas</button>
+              <span class="text-slate-300">•</span>
               <button type="button" onclick="app.atualizacaoMassaComponent.selecionarFiltradasTabela()" class="text-emerald-700 hover:underline font-medium cursor-pointer">Filtradas da tabela</button>
               <span class="text-slate-300">•</span>
               <button type="button" onclick="app.atualizacaoMassaComponent.selecionarTodasBanco()" class="text-slate-600 hover:underline font-medium cursor-pointer">Todas</button>
@@ -1267,11 +1269,11 @@
             type="text" 
             id="buscaAtividadesMassa" 
             oninput="app.atualizacaoMassaComponent.filtrarListaAtividades(this.value)"
-            placeholder="Filtrar lista por ID, título, projeto, área, responsável..." 
+            placeholder="Filtrar por ID, título, etapa, projeto, área ou responsável..." 
             class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
           >
 
-          <div id="listaAtividadesMassa" class="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-44 overflow-y-auto bg-white">
+          <div id="listaAtividadesMassa" class="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-64 overflow-y-auto bg-white">
           </div>
         </div>
 
