@@ -15,11 +15,7 @@ class RoadmapComponent {
 
   // ================= CONTROLE DE PRIORIDADE MULTISSELEÇÃO DINÂMICA =================
   obterEstiloDotPrioridade(prio) {
-    const p = String(prio || '').toUpperCase();
-    if (p.includes('P0') || p.includes('CRÍT') || p.includes('CRIT')) return { texto: 'text-rose-700', dot: 'bg-rose-500' };
-    if (p.includes('P1') || p.includes('ALT')) return { texto: 'text-amber-700', dot: 'bg-amber-500' };
-    if (p.includes('P2') || p.includes('MÉD') || p.includes('MED')) return { texto: 'text-sky-700', dot: 'bg-sky-500' };
-    if (p.includes('P3') || p.includes('BAIX')) return { texto: 'text-slate-600', dot: 'bg-slate-400' };
+    if (window.UiUtils) return window.UiUtils.obterEstiloDotPrioridade(prio);
     return { texto: 'text-indigo-700', dot: 'bg-indigo-500' };
   }
 
@@ -98,26 +94,9 @@ class RoadmapComponent {
 
   aoAlternarPrioridadeRoadmap(prio, checado) {
     const todas = this.obterListaPrioridadesConfiguradas();
-    if (this.roadmapPrioridadesSelecionadas.length === 0) {
-      if (!checado) {
-        this.roadmapPrioridadesSelecionadas = todas.filter(p => p !== prio);
-      }
-    } else {
-      if (checado) {
-        this.roadmapPrioridadesSelecionadas = this.roadmapPrioridadesSelecionadas.filter(p => p !== 'NENHUMA');
-        if (!this.roadmapPrioridadesSelecionadas.includes(prio)) {
-          this.roadmapPrioridadesSelecionadas.push(prio);
-        }
-        if (this.roadmapPrioridadesSelecionadas.length === todas.length) {
-          this.roadmapPrioridadesSelecionadas = [];
-        }
-      } else {
-        this.roadmapPrioridadesSelecionadas = this.roadmapPrioridadesSelecionadas.filter(p => p !== prio);
-        if (this.roadmapPrioridadesSelecionadas.length === 0) {
-          this.roadmapPrioridadesSelecionadas = ['NENHUMA'];
-        }
-      }
-    }
+    this.roadmapPrioridadesSelecionadas = window.UiUtils
+      ? window.UiUtils.alternarItemMultiselecao(this.roadmapPrioridadesSelecionadas, todas, prio, checado, 'NENHUMA')
+      : this.roadmapPrioridadesSelecionadas;
     this.atualizarRotuloPrioridadeRoadmap();
     this.renderizarRoadmap();
   }
@@ -133,35 +112,21 @@ class RoadmapComponent {
     const badgeQtd = document.getElementById('lblQtdPrioridadesRoadmap');
     const btn = document.getElementById('btnTogglePrioridadeRoadmapDropdown');
     const todas = this.obterListaPrioridadesConfiguradas();
-    const sel = this.roadmapPrioridadesSelecionadas;
-    let texto = 'Todas';
-    let qtdTexto = `Todas ativas (${todas.length})`;
-
-    if (sel.length === 0 || sel.length === todas.length) {
-      texto = 'Todas';
-      qtdTexto = `Todas ativas (${todas.length})`;
-    } else if (sel.includes('NENHUMA')) {
-      texto = 'Nenhuma';
-      qtdTexto = '0 ativas';
-    } else if (sel.length === 1) {
-      texto = sel[0].split(' ')[0] || sel[0];
-      qtdTexto = '1 selecionada';
-    } else if (sel.length === 2) {
-      texto = sel.map(s => s.split(' ')[0] || s).join(', ');
-      qtdTexto = '2 selecionadas';
-    } else {
-      texto = `${sel.length} sel.`;
-      qtdTexto = `${sel.length} selecionadas`;
-    }
+    const { texto, qtdTexto, tooltip } = window.UiUtils
+      ? window.UiUtils.formatarRotuloMultiselecao(this.roadmapPrioridadesSelecionadas, todas, {
+          sentinelaVazio: 'NENHUMA',
+          rotuloTodos: 'Todas',
+          rotuloNenhum: 'Nenhuma',
+          sufixoAtivos: 'ativas',
+          sufixoSelecionado: 'selecionada',
+          sufixoSelecionados: 'selecionadas',
+          abreviarItem: s => s.split(' ')[0] || s
+        })
+      : { texto: 'Todas', qtdTexto: `Todas ativas (${todas.length})`, tooltip: 'Todas' };
 
     if (lbl) lbl.innerText = texto;
     if (badgeQtd) badgeQtd.innerText = qtdTexto;
-    if (btn) {
-      const tooltip = (sel.length === 0 || sel.length === todas.length)
-        ? 'Todas as prioridades ativas'
-        : (sel.includes('NENHUMA') ? 'Nenhuma prioridade' : sel.join(', '));
-      btn.title = `Prioridades: ${tooltip}`;
-    }
+    if (btn) btn.title = `Prioridades: ${tooltip}`;
   }
 
   // ================= REDIMENSIONAMENTO DA COLUNA LATERAL =================
@@ -203,9 +168,7 @@ class RoadmapComponent {
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
 
-        try {
-          localStorage.setItem('brg_roadmap_coluna_largura', String(header.offsetWidth));
-        } catch (err) {}
+        window.StorageUtils?.setString(window.STORAGE_KEYS.ROADMAP_LARGURA, String(header.offsetWidth));
       };
 
       document.addEventListener('mousemove', onMouseMove);
@@ -231,12 +194,10 @@ class RoadmapComponent {
   }
 
   restaurarLarguraColunaRoadmap() {
-    try {
-      const salvo = localStorage.getItem('brg_roadmap_coluna_largura');
-      if (salvo) {
-        this.aplicarLarguraColunaRoadmap(parseInt(salvo, 10));
-      }
-    } catch (e) {}
+    const salvo = window.StorageUtils?.getString(window.STORAGE_KEYS.ROADMAP_LARGURA, null);
+    if (salvo) {
+      this.aplicarLarguraColunaRoadmap(parseInt(salvo, 10));
+    }
   }
 
   // ================= HORIZONTE TEMPORAL (ANOS E EXPANSÃO) =================

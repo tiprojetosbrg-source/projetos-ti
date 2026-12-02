@@ -3,6 +3,7 @@ class AppController {
   constructor() {
     this.bancoDados = [];
     this.configuracoes = { ...window.configuracoesPadrao };
+    this.eventBus = typeof window.EventBus === 'function' ? new window.EventBus() : null;
     this.excelService = new window.ExcelService();
     this.firebaseService = typeof window.FirebaseService === 'function'
       ? new window.FirebaseService()
@@ -33,6 +34,7 @@ class AppController {
       : null;
 
     this.visaoAtiva = 'executivo';
+    this._visoesDesatualizadas = { executivo: true, atividades: true, roadmap: true };
     this.filtroApenasForaDoPrazo = false;
 
     // Paginação delegada
@@ -43,6 +45,8 @@ class AppController {
     this.pendenciaSincronizacaoExterna = false;
     this._savingCount = 0;
     this.primeiraCargaFirebaseConcluida = false;
+
+    this._configurarDelegacoesSubmodulos();
   }
 
   get isSaving() {
@@ -74,35 +78,29 @@ class AppController {
   get roadmapAgrupamento() { return this.roadmapComponent ? this.roadmapComponent.roadmapAgrupamento : 'cadeiaValor'; }
   set roadmapAgrupamento(v) { if (this.roadmapComponent) this.roadmapComponent.roadmapAgrupamento = v; }
 
-  // --- Helpers de UI e Formatação ---
+  // --- Helpers de UI e Formatação (delegados para UiUtils / DataUtils) ---
   _setText(id, text) {
+    if (window.UiUtils) return window.UiUtils.setText(id, text);
     const el = document.getElementById(id);
     if (el) el.innerText = text;
   }
 
   _setValue(id, val) {
+    if (window.UiUtils) return window.UiUtils.setValue(id, val);
     const el = document.getElementById(id);
     if (el) el.value = val;
   }
 
   escapeHtml(str) {
+    if (window.UiUtils) return window.UiUtils.escapeHtml(str);
     if (str === null || str === undefined) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
   escapeAttrJs(str) {
+    if (window.UiUtils) return window.UiUtils.escapeAttrJs(str);
     if (str === null || str === undefined) return '';
-    return String(str)
-      .replace(/\\/g, '\\\\')
-      .replace(/'/g, "\\'")
-      .replace(/"/g, '&quot;')
-      .replace(/\r/g, '')
-      .replace(/\n/g, '\\n');
+    return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/\r/g, '').replace(/\n/g, '\\n');
   }
 
   formatarMesAno(dataStr) {
@@ -148,35 +146,15 @@ class AppController {
   }
 
   gerarBadgePrioridade(p) {
-    if (!p) return '--';
-    if (p.includes('P0')) return '<span class="inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200/90 px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>P0 - Crítica</span>';
-    if (p.includes('P1')) return '<span class="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200/90 px-2 py-0.5 rounded text-[10px] font-medium whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>P1 - Alta</span>';
-    if (p.includes('P2')) return '<span class="inline-flex items-center gap-1 bg-sky-50 text-sky-700 border border-sky-200/90 px-2 py-0.5 rounded text-[10px] font-medium whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>P2 - Média</span>';
-    return '<span class="inline-flex items-center gap-1 bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 rounded text-[10px] whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>P3 - Baixa</span>';
+    return window.UiUtils ? window.UiUtils.gerarBadgePrioridade(p) : (p || '--');
   }
 
   gerarBadgeStatus(s) {
-    const norm = this.normalizarStatus(s);
-    if (norm === 'Concluído') return '<span class="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded text-[10px] font-medium whitespace-nowrap"><i class="fa-solid fa-check text-[9px]"></i>Concluído</span>';
-    if (norm === 'Em Andamento') return '<span class="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded text-[10px] font-medium whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>Em Andamento</span>';
-    if (norm === 'Bloqueado') return '<span class="inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap"><i class="fa-solid fa-ban text-[9px]"></i>Bloqueado</span>';
-    if (norm === 'Em Revisão') return '<span class="inline-flex items-center gap-1 bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded text-[10px] whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>Em Revisão</span>';
-    if (norm === 'Cancelado') {
-      return '<span class="inline-flex items-center gap-1 bg-slate-100 text-slate-600 border border-slate-300 px-2 py-0.5 rounded text-[10px] font-medium whitespace-nowrap"><i class="fa-solid fa-xmark text-[9px] text-slate-500"></i>Cancelado</span>';
-    }
-    return `<span class="inline-flex items-center gap-1 bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded text-[10px] whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>${this.escapeHtml(norm)}</span>`;
+    return window.UiUtils ? window.UiUtils.gerarBadgeStatus(s, v => this.normalizarStatus(v)) : this.escapeHtml(s);
   }
 
   obterEstiloEtapa(etapa) {
-    const estilos = {
-      'Planejamento': 'bg-sky-50 text-sky-700 border-sky-200',
-      'Dev': 'bg-blue-50 text-blue-700 border-blue-200',
-      'QA': 'bg-amber-50 text-amber-700 border-amber-200',
-      'UAT': 'bg-purple-50 text-purple-700 border-purple-200',
-      'Ag Produção': 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      'Em produção': 'bg-emerald-100 text-emerald-800 border-emerald-300'
-    };
-    return estilos[etapa] || 'bg-slate-100 text-slate-700 border-slate-200';
+    return window.UiUtils ? window.UiUtils.obterEstiloEtapa(etapa) : 'bg-slate-100 text-slate-700 border-slate-200';
   }
 
   obterPesoDaEtapa(nomeEtapa) {
@@ -194,11 +172,7 @@ class AppController {
 
   // Mantém retrocompatibilidade caso algum componente chame salvarNoLocalStorage()
   salvarNoLocalStorage() {
-    try {
-      localStorage.setItem('brg_configuracoes_cache', JSON.stringify(this.configuracoes));
-    } catch (e) {
-      // Ignora erro de quota
-    }
+    window.StorageUtils?.setJson(window.STORAGE_KEYS.CONFIG_CACHE, this.configuracoes);
   }
 
   // --- Autenticação Firebase ---
@@ -346,10 +320,44 @@ class AppController {
   recalcularProgressoTodasAtividades(notificar = false) {
     if (!this.bancoDados || this.bancoDados.length === 0) return;
     this.bancoDados.forEach(item => this.recalcularProgressoItem(item));
-    this.aplicarFiltros(false);
-    this.atualizarPainelExecutivo();
-    this.renderizarRoadmap();
+    this.notificarAtualizacaoDados({ evento: 'dados:recalculados', atualizarFiltros: false });
     if (notificar) this.exibirToast('Progresso das atividades recalculado!', 'sucesso');
+  }
+
+  /**
+   * Atualiza indicadores globais e re-renderiza apenas a aba ativa,
+   * marcando as demais abas ocultas para atualização sob demanda ao alternar.
+   */
+  notificarAtualizacaoDados({ evento = 'dados:atualizados', resetarPagina = false, atualizarFiltros = true } = {}) {
+    this._visoesDesatualizadas = { executivo: true, atividades: true, roadmap: true };
+
+    if (atualizarFiltros) {
+      this.atualizarListasDeFiltro();
+    }
+
+    this._setText('badgeTabAtividades', this.bancoDados.length);
+    this._setText('lblSubheaderCiclo', this.configuracoes.ciclo || 'Ciclo Q4 2026');
+    this._setText('lblHeaderTitulo', this.configuracoes.organizacao || 'Prioridades dos Projetos BRG');
+    this.calcularKpis();
+
+    this.renderizarVisaoAtiva({ resetarPagina });
+    this.eventBus?.emit(evento, { total: this.bancoDados.length, visaoAtiva: this.visaoAtiva });
+  }
+
+  renderizarVisaoAtiva({ resetarPagina = false } = {}) {
+    if (this.visaoAtiva === 'executivo') {
+      this.atualizarPainelExecutivo();
+      this._visoesDesatualizadas.executivo = false;
+    } else if (this.visaoAtiva === 'atividades') {
+      this.aplicarFiltros(resetarPagina);
+      this.configurarRedimensionamentoTabela();
+      this._visoesDesatualizadas.atividades = false;
+    } else if (this.visaoAtiva === 'roadmap') {
+      this.popularDropdownHorizonteAnos();
+      this.atualizarGradeTemporalRoadmap();
+      this.renderizarRoadmap();
+      this._visoesDesatualizadas.roadmap = false;
+    }
   }
 
   // --- Persistência Unificada (Firebase Firestore) ---
@@ -541,10 +549,7 @@ class AppController {
         this.migrarStatusLegado();
         this.bancoDados.forEach(item => this.recalcularProgressoItem(item));
 
-        this.atualizarListasDeFiltro();
-        this.aplicarFiltros(false);
-        this.atualizarPainelExecutivo();
-        this.renderizarRoadmap();
+        this.notificarAtualizacaoDados({ evento: 'dados:atualizados', resetarPagina: false, atualizarFiltros: true });
         this.atualizarHorarioSincronizacao();
         this.atualizarBadgeConexaoFirebase(this.firebaseService.usuarioAtual, hasPendingWrites);
       },
@@ -557,9 +562,7 @@ class AppController {
         this.migrarStatusLegado();
         this.normalizarEtapasConfiguracao();
         this.bancoDados.forEach(item => this.recalcularProgressoItem(item));
-        this.atualizarListasDeFiltro();
-        this.atualizarPainelExecutivo();
-        this.renderizarRoadmap();
+        this.notificarAtualizacaoDados({ evento: 'config:atualizadas', resetarPagina: false, atualizarFiltros: true });
       },
       onErro: () => {
         this.exibirToast('Oscilação na conexão com o Firebase. Operando em cache offline.', 'info');
@@ -743,7 +746,7 @@ class AppController {
         if (icon) icon.className = 'fa-solid fa-chart-pie text-emerald-600';
       }
       document.getElementById('visaoPainelExecutivo')?.classList.remove('hidden');
-      this.atualizarPainelExecutivo();
+      this.renderizarVisaoAtiva();
     } else if (visao === 'atividades') {
       if (btnAtiv) {
         btnAtiv.className = 'group relative py-2.5 px-3.5 text-xs font-semibold flex items-center gap-2 border-b-2 border-emerald-600 text-emerald-700 transition';
@@ -751,8 +754,7 @@ class AppController {
         if (icon) icon.className = 'fa-solid fa-table-list text-emerald-600';
       }
       document.getElementById('visaoDetalheAtividades')?.classList.remove('hidden');
-      this.aplicarFiltros(false);
-      this.configurarRedimensionamentoTabela();
+      this.renderizarVisaoAtiva();
     } else if (visao === 'roadmap') {
       if (btnRoad) {
         btnRoad.className = 'group relative py-2.5 px-3.5 text-xs font-semibold flex items-center gap-2 border-b-2 border-emerald-600 text-emerald-700 transition';
@@ -760,11 +762,11 @@ class AppController {
         if (icon) icon.className = 'fa-solid fa-timeline text-emerald-600';
       }
       document.getElementById('visaoRoadmap')?.classList.remove('hidden');
-      this.popularDropdownHorizonteAnos();
-      this.atualizarGradeTemporalRoadmap();
-      this.renderizarRoadmap();
+      this.renderizarVisaoAtiva();
       setTimeout(() => this.recentralizarHojeRoadmap(), 120);
     }
+
+    this.eventBus?.emit('visao:alterada', { visao });
   }
 
   // --- Inicialização Geral do Sistema ---
@@ -849,165 +851,147 @@ class AppController {
     this.restaurarRascunhoForm();
   }
 
-  // --- Delegações para Submódulos ---
-  obterDadosAtividadesForaDoPrazo() { return this.atrasosComponent ? this.atrasosComponent.obterDadosAtividadesForaDoPrazo() : []; }
-  abrirModalRelatorioAtrasos() { if (this.atrasosComponent) this.atrasosComponent.abrirModalRelatorioAtrasos(); }
-  verificarAtividadeForaDoPrazo(item) { return this.atrasosComponent ? this.atrasosComponent.verificarAtividadeForaDoPrazo(item) : false; }
-  fecharModalRelatorioAtrasos() { if (this.atrasosComponent) this.atrasosComponent.fecharModalRelatorioAtrasos(); }
-  irParaAtividadesForaDoPrazoAPartirDoModal() { if (this.atrasosComponent) this.atrasosComponent.irParaAtividadesForaDoPrazoAPartirDoModal(); }
-  baixarRelatorioAtrasosExcel() { if (this.atrasosComponent) this.atrasosComponent.baixarRelatorioAtrasosExcel(); }
+  // --- Delegações Declarativas para Submódulos ---
+  _registrarDelegacoes(propComponente, definicoes) {
+    definicoes.forEach((def) => {
+      const nomeCtrl = Array.isArray(def) ? def[0] : def;
+      const nomeComp = Array.isArray(def) ? def[1] : def;
+      const temFallback = Array.isArray(def) && def.length >= 3;
+      const fallback = temFallback ? def[2] : undefined;
 
-  configurarRedimensionamentoTabela() { if (this.tabelaComponent) this.tabelaComponent.configurarRedimensionamentoTabela(); }
-  salvarLargurasColunasTabela() { if (this.tabelaComponent) this.tabelaComponent.salvarLargurasColunasTabela(); }
-  restaurarLargurasColunasTabela() { if (this.tabelaComponent) this.tabelaComponent.restaurarLargurasColunasTabela(); }
-  aplicarFiltrosComDebounce() { if (this.tabelaComponent) this.tabelaComponent.aplicarFiltrosComDebounce(); }
-  limparFiltros(chamarAplicar = true) { if (this.tabelaComponent) this.tabelaComponent.limparFiltros(chamarAplicar); }
-  mudarItensPorPagina(novoValor) { if (this.tabelaComponent) this.tabelaComponent.mudarItensPorPagina(novoValor); }
-  mudarPagina(novaPagina) { if (this.tabelaComponent) this.tabelaComponent.mudarPagina(novaPagina); }
-  aplicarFiltros(resetarPagina = false) { if (this.tabelaComponent) this.tabelaComponent.aplicarFiltros(resetarPagina); }
-  atualizarTabelaPaginada() { if (this.tabelaComponent) this.tabelaComponent.atualizarTabelaPaginada(); }
-  renderizarControlesPaginacao(i, f, t, p) { if (this.tabelaComponent) this.tabelaComponent.renderizarControlesPaginacao(i, f, t, p); }
-  renderizarTabela(itens) { if (this.tabelaComponent) this.tabelaComponent.renderizarTabela(itens); }
-
-  configurarRedimensionamentoRoadmap() { if (this.roadmapComponent) this.roadmapComponent.configurarRedimensionamentoRoadmap(); }
-  popularDropdownHorizonteAnos() { if (this.roadmapComponent) this.roadmapComponent.popularDropdownHorizonteAnos(); }
-  toggleHorizonteDropdown(event) { if (this.roadmapComponent) this.roadmapComponent.toggleHorizonteDropdown(event); }
-  fecharHorizonteDropdown() { if (this.roadmapComponent) this.roadmapComponent.fecharHorizonteDropdown(); }
-  aoAlternarAnoHorizonte(ano, checado) { if (this.roadmapComponent) this.roadmapComponent.aoAlternarAnoHorizonte(ano, checado); }
-  selecionarTodosAnosHorizonte(todos) { if (this.roadmapComponent) this.roadmapComponent.selecionarTodosAnosHorizonte(todos); }
-  alterarAgrupamentoRoadmap(tipo) { if (this.roadmapComponent) this.roadmapComponent.alterarAgrupamentoRoadmap(tipo); }
-  atualizarGradeTemporalRoadmap() { if (this.roadmapComponent) this.roadmapComponent.atualizarGradeTemporalRoadmap(); }
-  renderizarRoadmap() { if (this.roadmapComponent) this.roadmapComponent.renderizarRoadmap(); }
-  recentralizarHojeRoadmap() { if (this.roadmapComponent) this.roadmapComponent.recentralizarHojeRoadmap(); }
-  toggleExpandirEtapasRoadmap(id, event) { if (this.roadmapComponent) this.roadmapComponent.toggleExpandirEtapasRoadmap(id, event); }
-  obterListaAnosDisponiveis() { return this.roadmapComponent ? this.roadmapComponent.obterListaAnosDisponiveis() : [2025, 2026, 2027]; }
-  togglePrioridadeRoadmapDropdown(event) { if (this.roadmapComponent) this.roadmapComponent.togglePrioridadeRoadmapDropdown(event); }
-  fecharPrioridadeRoadmapDropdown() { if (this.roadmapComponent) this.roadmapComponent.fecharPrioridadeRoadmapDropdown(); }
-  aoAlternarPrioridadeRoadmap(codigo, checado) { if (this.roadmapComponent) this.roadmapComponent.aoAlternarPrioridadeRoadmap(codigo, checado); }
-  selecionarTodasPrioridadesRoadmap(todas) { if (this.roadmapComponent) this.roadmapComponent.selecionarTodasPrioridadesRoadmap(todas); }
-
-  calcularKpis() { if (this.executivoComponent) this.executivoComponent.calcularKpis(); }
-  atualizarPainelExecutivo() { if (this.executivoComponent) this.executivoComponent.atualizarPainelExecutivo(); }
-  irParaAtividadesFiltradasP0P1() { if (this.executivoComponent) this.executivoComponent.irParaAtividadesFiltradasP0P1(); }
-  irParaAtividadesForaDoPrazo() { if (this.executivoComponent) this.executivoComponent.irParaAtividadesForaDoPrazo(); }
-  selecionarStatusPainelInterativo(st) { if (this.executivoComponent) this.executivoComponent.selecionarStatusPainelInterativo(st); }
-  irParaAtividadesFiltradasStatusAtual() { if (this.executivoComponent) this.executivoComponent.irParaAtividadesFiltradasStatusAtual(); }
-  aoArrastarRadar(e, i) { if (this.executivoComponent) this.executivoComponent.aoArrastarRadar(e, i); }
-  aoSobreporArrasto(e) { if (this.executivoComponent) this.executivoComponent.aoSobreporArrasto(e); }
-  aoEntrarArrasto(e) { if (this.executivoComponent) this.executivoComponent.aoEntrarArrasto(e); }
-  aoSairArrasto(e) { if (this.executivoComponent) this.executivoComponent.aoSairArrasto(e); }
-  aoFinalizarArrastoRadar(e) { if (this.executivoComponent) this.executivoComponent.aoFinalizarArrastoRadar(e); }
-  aoSoltarRadar(e, i) { if (this.executivoComponent) this.executivoComponent.aoSoltarRadar(e, i); }
-  moverItemRadar(i, d) { if (this.executivoComponent) this.executivoComponent.moverItemRadar(i, d); }
-  obterCorDotEtapa(e) { return this.executivoComponent ? this.executivoComponent.obterCorDotEtapa(e) : 'bg-slate-400'; }
-  obterCorBarraEtapa(e) { return this.executivoComponent ? this.executivoComponent.obterCorBarraEtapa(e) : 'bg-emerald-500'; }
-
-  salvarRascunhoForm() { if (this.modaisComponent) this.modaisComponent.salvarRascunhoForm(); }
-  limparRascunhoForm() { if (this.modaisComponent) this.modaisComponent.limparRascunhoForm(); }
-  restaurarRascunhoForm() { if (this.modaisComponent) this.modaisComponent.restaurarRascunhoForm(); }
-  abrirPopupMesAno(e, id) { if (this.modaisComponent) this.modaisComponent.abrirPopupMesAno(e, id); }
-  fecharPopupMesAno() { if (this.modaisComponent) this.modaisComponent.fecharPopupMesAno(); }
-  popularSelectAnoPicker() { if (this.modaisComponent) this.modaisComponent.popularSelectAnoPicker(); }
-  selecionarAnoPicker(a) { if (this.modaisComponent) this.modaisComponent.selecionarAnoPicker(a); }
-  alterarAnoPicker(d) { if (this.modaisComponent) this.modaisComponent.alterarAnoPicker(d); }
-  atualizarGradeMesesPicker() { if (this.modaisComponent) this.modaisComponent.atualizarGradeMesesPicker(); }
-  selecionarMesNoPicker(m) { if (this.modaisComponent) this.modaisComponent.selecionarMesNoPicker(m); }
-  limparMesAnoPicker() { if (this.modaisComponent) this.modaisComponent.limparMesAnoPicker(); }
-  selecionarEsteMesPicker() { if (this.modaisComponent) this.modaisComponent.selecionarEsteMesPicker(); }
-
-  abrirModalConfiguracoes() { if (this.modaisComponent) this.modaisComponent.abrirModalConfiguracoes(); }
-  fecharModalConfiguracoes() { if (this.modaisComponent) this.modaisComponent.fecharModalConfiguracoes(); }
-  renderizarTagsConfiguracao() { if (this.modaisComponent) this.modaisComponent.renderizarTagsConfiguracao(); }
-  adicionarAnoConfig() { if (this.modaisComponent) this.modaisComponent.adicionarAnoConfig(); }
-  removerAnoConfig(a) { if (this.modaisComponent) this.modaisComponent.removerAnoConfig(a); }
-  renomearStatusConfig(i, n) { if (this.modaisComponent) this.modaisComponent.renomearStatusConfig(i, n); }
-  moverStatus(i, d) { if (this.modaisComponent) this.modaisComponent.moverStatus(i, d); }
-  adicionarStatusConfig() { if (this.modaisComponent) this.modaisComponent.adicionarStatusConfig(); }
-  removerStatusConfig(s) { if (this.modaisComponent) this.modaisComponent.removerStatusConfig(s); }
-  moverEtapa(i, d) { if (this.modaisComponent) this.modaisComponent.moverEtapa(i, d); }
-  removerEtapaConfig(e) { if (this.modaisComponent) this.modaisComponent.removerEtapaConfig(e); }
-  adicionarEtapaConfig() { if (this.modaisComponent) this.modaisComponent.adicionarEtapaConfig(); }
-  atualizarPesoEtapa(e, p) { if (this.modaisComponent) this.modaisComponent.atualizarPesoEtapa(e, p); }
-  distribuirPesosEtapas(n) { if (this.modaisComponent) this.modaisComponent.distribuirPesosEtapas(n); }
-  adicionarCadeiaValorConfig() { if (this.modaisComponent) this.modaisComponent.adicionarCadeiaValorConfig(); }
-  removerCadeiaValorConfig(id) { if (this.modaisComponent) this.modaisComponent.removerCadeiaValorConfig(id); }
-  adicionarCadeiaConfig() { if (this.modaisComponent) this.modaisComponent.adicionarCadeiaConfig(); }
-  removerCadeiaConfig(c) { if (this.modaisComponent) this.modaisComponent.removerCadeiaConfig(c); }
-  adicionarAreaConfig() { if (this.modaisComponent) this.modaisComponent.adicionarAreaConfig(); }
-  removerAreaConfig(area) { if (this.modaisComponent) this.modaisComponent.removerAreaConfig(area); }
-  adicionarSubetapaConfig() { if (this.modaisComponent) this.modaisComponent.adicionarSubetapaConfig(); }
-  removerSubetapaConfig(sub) { if (this.modaisComponent) this.modaisComponent.removerSubetapaConfig(sub); }
-  adicionarEquipeConfig() { if (this.modaisComponent) this.modaisComponent.adicionarEquipeConfig(); }
-  removerEquipeConfig(eq) { if (this.modaisComponent) this.modaisComponent.removerEquipeConfig(eq); }
-  salvarConfiguracoesForm() { if (this.modaisComponent) return this.modaisComponent.salvarConfiguracoesForm(); }
-
-  abrirModalDetalhesId(id) { if (this.modaisComponent) this.modaisComponent.abrirModalDetalhesId(id); }
-  fecharModalDetalhesId() { if (this.modaisComponent) this.modaisComponent.fecharModalDetalhesId(); }
-  atualizarEstadoBotaoProximaEtapa() { if (this.modaisComponent) this.modaisComponent.atualizarEstadoBotaoProximaEtapa(); }
-  renderizarEtapasForm() { if (this.modaisComponent) this.modaisComponent.renderizarEtapasForm(); }
-  aoAlterarDataInicioEtapa(i, v) { if (this.modaisComponent) this.modaisComponent.aoAlterarDataInicioEtapa(i, v); }
-  aoAlterarTituloEtapa(i, v) { if (this.modaisComponent) this.modaisComponent.aoAlterarTituloEtapa(i, v); }
-  aoAlternarConclusaoEtapa(i, c) { if (this.modaisComponent) this.modaisComponent.aoAlternarConclusaoEtapa(i, c); }
-  aoAlterarNomeEtapa(i, n) { if (this.modaisComponent) this.modaisComponent.aoAlterarNomeEtapa(i, n); }
-  aoAlterarDataProgramadaEtapa(i, v) { if (this.modaisComponent) this.modaisComponent.aoAlterarDataProgramadaEtapa(i, v); }
-  aoAlterarDataEntregaEtapa(i, v) { if (this.modaisComponent) this.modaisComponent.aoAlterarDataEntregaEtapa(i, v); }
-  aoAlterarObsEtapa(i, v) { if (this.modaisComponent) this.modaisComponent.aoAlterarObsEtapa(i, v); }
-  adicionarNovaEtapaSequencial() { if (this.modaisComponent) this.modaisComponent.adicionarNovaEtapaSequencial(); }
-
-  abrirModalForm() {
-    if (this.modaisComponent) {
-      this.modaisComponent.abrirModalForm();
-    }
+      this[nomeCtrl] = (...args) => {
+        const comp = this[propComponente];
+        if (comp && typeof comp[nomeComp] === 'function') {
+          return comp[nomeComp](...args);
+        }
+        return typeof fallback === 'function' ? fallback() : fallback;
+      };
+    });
   }
-  abrirModalEdicao(id) { if (this.modaisComponent) this.modaisComponent.abrirModalEdicao(id); }
-  removerEtapaSequencial(i) { if (this.modaisComponent) this.modaisComponent.removerEtapaSequencial(i); }
-  moverEtapaSequencial(i, d) { if (this.modaisComponent) this.modaisComponent.moverEtapaSequencial(i, d); }
-  recalcularProgressoPelasEtapas() { if (this.modaisComponent) this.modaisComponent.recalcularProgressoPelasEtapas(); }
-  aplicarPesoEtapaAtual() { if (this.modaisComponent) this.modaisComponent.aplicarPesoEtapaAtual(); }
-  fecharModalForm() { if (this.modaisComponent) this.modaisComponent.fecharModalForm(); }
-  alternarAbaForm(aba) { if (this.modaisComponent) this.modaisComponent.alternarAbaForm(aba); }
-  salvarItemForm(e) { if (this.modaisComponent) return this.modaisComponent.salvarItemForm(e); }
-  salvarPendenciaForm(e) { if (this.modaisComponent) return this.modaisComponent.salvarPendenciaForm(e); }
 
-  confirmarExclusao(id) { if (this.modaisComponent) this.modaisComponent.confirmarExclusao(id); }
-  fecharModalExclusao() { if (this.modaisComponent) this.modaisComponent.fecharModalExclusao(); }
-  executarExclusao() { if (this.modaisComponent) return this.modaisComponent.executarExclusao(); }
+  _configurarDelegacoesSubmodulos() {
+    this._registrarDelegacoes('atrasosComponent', [
+      ['obterDadosAtividadesForaDoPrazo', 'obterDadosAtividadesForaDoPrazo', () => []],
+      'abrirModalRelatorioAtrasos',
+      ['verificarAtividadeForaDoPrazo', 'verificarAtividadeForaDoPrazo', false],
+      'fecharModalRelatorioAtrasos',
+      'irParaAtividadesForaDoPrazoAPartirDoModal',
+      'baixarRelatorioAtrasosExcel'
+    ]);
 
-  alternarAbaPreview(n) { if (this.modaisComponent) this.modaisComponent.alternarAbaPreview(n); }
-  abrirModalPreviewExcel() { if (this.modaisComponent) this.modaisComponent.abrirModalPreviewExcel(); }
-  renderizarConteudoPreviewExcel() { if (this.modaisComponent) this.modaisComponent.renderizarConteudoPreviewExcel(); }
-  fecharModalPreviewExcel() { if (this.modaisComponent) this.modaisComponent.fecharModalPreviewExcel(); }
+    this._registrarDelegacoes('tabelaComponent', [
+      'configurarRedimensionamentoTabela',
+      'salvarLargurasColunasTabela',
+      'restaurarLargurasColunasTabela',
+      'aplicarFiltrosComDebounce',
+      'limparFiltros',
+      'mudarItensPorPagina',
+      'mudarPagina',
+      'aplicarFiltros',
+      'atualizarTabelaPaginada',
+      'renderizarControlesPaginacao',
+      'renderizarTabela',
+      ['toggleStatusTabelaDropdown', 'toggleStatusDropdown'],
+      ['fecharStatusTabelaDropdown', 'fecharStatusDropdown'],
+      ['aoAlternarStatusTabela', 'aoAlternarStatus'],
+      ['selecionarTodosStatusTabela', 'selecionarTodosStatus'],
+      ['abrirModalConfigColunasReport', 'abrirModalConfigColunas'],
+      ['fecharModalConfigColunasReport', 'fecharModalConfigColunas'],
+      ['salvarConfigColunasReport', 'salvarConfigColunas'],
+      ['marcarTodasColunasReport', 'marcarTodasColunas'],
+      ['restaurarColunasPadraoReport', 'restaurarColunasPadrao'],
+      ['exportarExcelReport', 'exportarExcel']
+    ]);
 
-  aoAlterarPrioridadeEtapa(i, v) { if (this.modaisComponent) this.modaisComponent.aoAlterarPrioridadeEtapa(i, v); }
-  aoAlterarResponsavelEtapa(i, v) { if (this.modaisComponent) this.modaisComponent.aoAlterarResponsavelEtapa(i, v); }
-  filtrarEtapasDetalheModal() { if (this.modaisComponent) this.modaisComponent.filtrarEtapasDetalheModal(); }
-  limparFiltrosEtapasDetalhe() { if (this.modaisComponent) this.modaisComponent.limparFiltrosEtapasDetalhe(); }
-  adicionarPrioridadeConfig() { if (this.modaisComponent) this.modaisComponent.adicionarPrioridadeConfig(); }
-  removerPrioridadeConfig(p) { if (this.modaisComponent) this.modaisComponent.removerPrioridadeConfig(p); }
+    this._registrarDelegacoes('roadmapComponent', [
+      'configurarRedimensionamentoRoadmap',
+      'popularDropdownHorizonteAnos',
+      'toggleHorizonteDropdown',
+      'fecharHorizonteDropdown',
+      'aoAlternarAnoHorizonte',
+      'selecionarTodosAnosHorizonte',
+      'alterarAgrupamentoRoadmap',
+      'atualizarGradeTemporalRoadmap',
+      'renderizarRoadmap',
+      'recentralizarHojeRoadmap',
+      'toggleExpandirEtapasRoadmap',
+      ['obterListaAnosDisponiveis', 'obterListaAnosDisponiveis', () => [2025, 2026, 2027]],
+      'togglePrioridadeRoadmapDropdown',
+      'fecharPrioridadeRoadmapDropdown',
+      'aoAlternarPrioridadeRoadmap',
+      'selecionarTodasPrioridadesRoadmap'
+    ]);
 
-  abrirModalEdicaoEtapaIndividual(id, idx) { if (this.modaisComponent) this.modaisComponent.abrirModalEdicaoEtapaIndividual(id, idx); }
-  fecharModalEdicaoEtapaIndividual() { if (this.modaisComponent) this.modaisComponent.fecharModalEdicaoEtapaIndividual(); }
-  aoAlternarConclusaoModalEtapaRapida(c) { if (this.modaisComponent) this.modaisComponent.aoAlternarConclusaoModalEtapaRapida(c); }
-  salvarEdicaoEtapaIndividual(e) { if (this.modaisComponent) return this.modaisComponent.salvarEdicaoEtapaIndividual(e); }
-  aoMudarTipoDependenciaModalRapida(t) { if (this.modaisComponent) this.modaisComponent.aoMudarTipoDependenciaModalRapida(t); }
-  aoMudarAtividadeDependenciaModalRapida(id) { if (this.modaisComponent) this.modaisComponent.aoMudarAtividadeDependenciaModalRapida(id); }
+    this._registrarDelegacoes('executivoComponent', [
+      'calcularKpis',
+      'atualizarPainelExecutivo',
+      'irParaAtividadesFiltradasP0P1',
+      'irParaAtividadesForaDoPrazo',
+      'selecionarStatusPainelInterativo',
+      'irParaAtividadesFiltradasStatusAtual',
+      'aoArrastarRadar',
+      'aoSobreporArrasto',
+      'aoEntrarArrasto',
+      'aoSairArrasto',
+      'aoFinalizarArrastoRadar',
+      'aoSoltarRadar',
+      'moverItemRadar',
+      ['obterCorDotEtapa', 'obterCorDotEtapa', 'bg-slate-400'],
+      ['obterCorBarraEtapa', 'obterCorBarraEtapa', 'bg-emerald-500']
+    ]);
 
-  aoAlterarTipoDependenciaEtapaForm(i, t) { if (this.modaisComponent) this.modaisComponent.aoAlterarTipoDependenciaEtapaForm(i, t); }
-  aoAlterarAtividadeDependenciaEtapaForm(i, id) { if (this.modaisComponent) this.modaisComponent.aoAlterarAtividadeDependenciaEtapaForm(i, id); }
-  aoAlterarEtapaDependenciaEtapaForm(i, n) { if (this.modaisComponent) this.modaisComponent.aoAlterarEtapaDependenciaEtapaForm(i, n); }
+    this._registrarDelegacoes('modaisComponent', [
+      'salvarRascunhoForm', 'limparRascunhoForm', 'restaurarRascunhoForm',
+      'abrirPopupMesAno', 'fecharPopupMesAno', 'popularSelectAnoPicker',
+      'selecionarAnoPicker', 'alterarAnoPicker', 'atualizarGradeMesesPicker',
+      'selecionarMesNoPicker', 'limparMesAnoPicker', 'selecionarEsteMesPicker',
+      'abrirModalConfiguracoes', 'fecharModalConfiguracoes', 'renderizarTagsConfiguracao',
+      'adicionarAnoConfig', 'removerAnoConfig', 'renomearStatusConfig', 'moverStatus',
+      'adicionarStatusConfig', 'removerStatusConfig', 'moverEtapa', 'removerEtapaConfig',
+      'adicionarEtapaConfig', 'atualizarPesoEtapa', 'distribuirPesosEtapas',
+      'adicionarCadeiaValorConfig', 'removerCadeiaValorConfig', 'adicionarCadeiaConfig',
+      'removerCadeiaConfig', 'adicionarAreaConfig', 'removerAreaConfig',
+      'adicionarSubetapaConfig', 'removerSubetapaConfig', 'adicionarEquipeConfig',
+      'removerEquipeConfig', 'adicionarPrioridadeConfig', 'removerPrioridadeConfig',
+      'salvarConfiguracoesForm',
+      'abrirModalDetalhesId', 'fecharModalDetalhesId', 'filtrarEtapasDetalheModal', 'limparFiltrosEtapasDetalhe',
+      'abrirModalEdicaoEtapaIndividual', 'fecharModalEdicaoEtapaIndividual',
+      'aoAlternarConclusaoModalEtapaRapida', 'salvarEdicaoEtapaIndividual',
+      'aoMudarTipoDependenciaModalRapida', 'aoMudarAtividadeDependenciaModalRapida',
+      'atualizarEstadoBotaoProximaEtapa', 'renderizarEtapasForm',
+      'aoAlterarDataInicioEtapa', 'aoAlterarTituloEtapa', 'aoAlternarConclusaoEtapa',
+      'aoAlterarNomeEtapa', 'aoAlterarDataProgramadaEtapa', 'aoAlterarDataEntregaEtapa',
+      'aoAlterarObsEtapa', 'aoAlterarPrioridadeEtapa', 'aoAlterarResponsavelEtapa',
+      'aoAlterarTipoDependenciaEtapaForm', 'aoAlterarAtividadeDependenciaEtapaForm', 'aoAlterarEtapaDependenciaEtapaForm',
+      'adicionarNovaEtapaSequencial', 'abrirModalForm', 'abrirModalEdicao',
+      'removerEtapaSequencial', 'moverEtapaSequencial', 'recalcularProgressoPelasEtapas',
+      'aplicarPesoEtapaAtual', 'fecharModalForm', 'alternarAbaForm',
+      'salvarItemForm', 'salvarPendenciaForm',
+      'confirmarExclusao', 'fecharModalExclusao', 'executarExclusao',
+      'alternarAbaPreview', 'abrirModalPreviewExcel', 'renderizarConteudoPreviewExcel', 'fecharModalPreviewExcel'
+    ]);
 
-  // Multisseleção de Status, Colunas e Exportação Excel (unificados na Aba Atividades)
-  toggleStatusTabelaDropdown(e) { if (this.tabelaComponent) this.tabelaComponent.toggleStatusDropdown(e); }
-  fecharStatusTabelaDropdown() { if (this.tabelaComponent) this.tabelaComponent.fecharStatusDropdown(); }
-  aoAlternarStatusTabela(s, c) { if (this.tabelaComponent) this.tabelaComponent.aoAlternarStatus(s, c); }
-  selecionarTodosStatusTabela(t) { if (this.tabelaComponent) this.tabelaComponent.selecionarTodosStatus(t); }
+    this._registrarDelegacoes('visaoExecutivaComponent', [
+      ['aoMudarDataInicioVisaoExecutiva', 'aoMudarDataInicio'],
+      ['aoMudarDataFimVisaoExecutiva', 'aoMudarDataFim'],
+      ['limparFiltroDatasVisaoExecutiva', 'limparFiltroDatasExec'],
+      ['fecharModalVisaoExecutiva', 'fecharModal'],
+      ['voltarParaSelecaoVisaoExecutiva', 'voltarParaSelecao'],
+      ['aoAlternarCadeiaVisaoExecutiva', 'aoAlternarCadeia'],
+      ['selecionarTodasCadeiasVisaoExecutiva', 'selecionarTodasCadeias'],
+      ['selecionarModeloVisaoExecutiva', 'selecionarModelo'],
+      ['mudarSlideVisaoExecutiva', 'mudarSlide'],
+      ['mudarModeloDiretoVisaoExecutiva', 'mudarModeloDireto'],
+      ['aoMudarFiltroMacroVisaoExecutiva', 'aoMudarFiltroMacro'],
+      ['aoFiltrarBuscaFrentesVisaoExecutiva', 'aoFiltrarBuscaFrentes'],
+      ['selecionarFrentesVisiveisVisaoExecutiva', 'selecionarFrentesVisiveis'],
+      ['baixarApresentacaoVisaoExecutiva', 'baixarApresentacao']
+    ]);
 
-  abrirModalConfigColunasReport() { if (this.tabelaComponent) this.tabelaComponent.abrirModalConfigColunas(); }
-  fecharModalConfigColunasReport() { if (this.tabelaComponent) this.tabelaComponent.fecharModalConfigColunas(); }
-  salvarConfigColunasReport() { if (this.tabelaComponent) this.tabelaComponent.salvarConfigColunas(); }
-  marcarTodasColunasReport(g, m) { if (this.tabelaComponent) this.tabelaComponent.marcarTodasColunas(g, m); }
-  restaurarColunasPadraoReport() { if (this.tabelaComponent) this.tabelaComponent.restaurarColunasPadrao(); }
-  exportarExcelReport() { if (this.tabelaComponent) this.tabelaComponent.exportarExcel(); }
+    this._registrarDelegacoes('atualizacaoMassaComponent', [
+      ['abrirModalAtualizacaoMassa', 'abrirModal']
+    ]);
+  }
 
   abrirModalVisaoExecutiva() {
     if (!this.visaoExecutivaComponent && typeof window.VisaoExecutivaComponent === 'function') {
@@ -1020,15 +1004,6 @@ class AppController {
     }
   }
 
-  aoMudarDataInicioVisaoExecutiva(val) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.aoMudarDataInicio(val); }
-  aoMudarDataFimVisaoExecutiva(val) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.aoMudarDataFim(val); }
-  limparFiltroDatasVisaoExecutiva() { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.limparFiltroDatasExec(); }
-  fecharModalVisaoExecutiva() { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.fecharModal(); }
-  voltarParaSelecaoVisaoExecutiva() { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.voltarParaSelecao(); }
-  aoAlternarCadeiaVisaoExecutiva(c, chk) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.aoAlternarCadeia(c, chk); }
-  selecionarTodasCadeiasVisaoExecutiva(marcar) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.selecionarTodasCadeias(marcar); }
-  selecionarModeloVisaoExecutiva(m) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.selecionarModelo(m); }
-
   gerarVisaoExecutiva() {
     if (!this.visaoExecutivaComponent && typeof window.VisaoExecutivaComponent === 'function') {
       this.visaoExecutivaComponent = new window.VisaoExecutivaComponent(this);
@@ -1036,19 +1011,6 @@ class AppController {
     if (this.visaoExecutivaComponent) {
       this.visaoExecutivaComponent.gerar();
     }
-  }
-
-  mudarSlideVisaoExecutiva(delta) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.mudarSlide(delta); }
-  mudarModeloDiretoVisaoExecutiva(m) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.mudarModeloDireto(m); }
-  aoMudarFiltroMacroVisaoExecutiva(val) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.aoMudarFiltroMacro(val); }
-  aoFiltrarBuscaFrentesVisaoExecutiva(val) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.aoFiltrarBuscaFrentes(val); }
-  selecionarFrentesVisiveisVisaoExecutiva(marcar) { if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.selecionarFrentesVisiveis(marcar); }
-  baixarApresentacaoVisaoExecutiva() {
-    if (this.visaoExecutivaComponent) this.visaoExecutivaComponent.baixarApresentacao();
-  }
-
-  abrirModalAtualizacaoMassa() {
-    if (this.atualizacaoMassaComponent) this.atualizacaoMassaComponent.abrirModal();
   }
 
 }

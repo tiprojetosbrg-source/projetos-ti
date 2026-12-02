@@ -38,8 +38,8 @@ class TabelaComponent {
       { id: 'status', rotulo: 'Situação', padrao: true },
       { id: 'obs', rotulo: 'Observações', padrao: true }
     ];
-    this.colunasMasterAtivas = this.carregarColunasSalvas('brg_report_cols_master', this.catalogoMaster);
-    this.colunasEtapasAtivas = this.carregarColunasSalvas('brg_report_cols_etapas', this.catalogoEtapas);
+    this.colunasMasterAtivas = this.carregarColunasSalvas(window.STORAGE_KEYS?.COLS_MASTER || 'brg_report_cols_master', this.catalogoMaster);
+    this.colunasEtapasAtivas = this.carregarColunasSalvas(window.STORAGE_KEYS?.COLS_ETAPAS || 'brg_report_cols_etapas', this.catalogoEtapas);
   }
 
   get itensPorPagina() { return this.ctrl.itensPorPagina; }
@@ -50,21 +50,15 @@ class TabelaComponent {
   set itensFiltradosAtuais(v) { this.ctrl.itensFiltradosAtuais = v; }
 
   carregarColunasSalvas(chaveStorage, catalogo) {
-    try {
-      const salvo = localStorage.getItem(chaveStorage);
-      if (salvo) {
-        const arr = JSON.parse(salvo);
-        if (Array.isArray(arr) && arr.length > 0) return arr;
-      }
-    } catch (e) {}
+    const arr = window.StorageUtils ? window.StorageUtils.getJson(chaveStorage, null) : null;
+    if (Array.isArray(arr) && arr.length > 0) return arr;
     return catalogo.filter(c => c.padrao).map(c => c.id);
   }
 
   salvarColunasNoStorage() {
-    try {
-      localStorage.setItem('brg_report_cols_master', JSON.stringify(this.colunasMasterAtivas));
-      localStorage.setItem('brg_report_cols_etapas', JSON.stringify(this.colunasEtapasAtivas));
-    } catch (e) {}
+    if (!window.StorageUtils) return;
+    window.StorageUtils.setJson(window.STORAGE_KEYS.COLS_MASTER, this.colunasMasterAtivas);
+    window.StorageUtils.setJson(window.STORAGE_KEYS.COLS_ETAPAS, this.colunasEtapasAtivas);
   }
 
   // ================= MODAL DE FILTROS =================
@@ -280,12 +274,7 @@ class TabelaComponent {
 
   // ================= STATUS MULTISSELEÇÃO =================
   obterEstiloDotStatus(status) {
-    const norm = this.ctrl.normalizarStatus(status);
-    if (norm === 'Concluído') return { texto: 'text-emerald-700', dot: 'bg-emerald-500' };
-    if (norm === 'Em Andamento') return { texto: 'text-blue-700', dot: 'bg-blue-500' };
-    if (norm === 'Bloqueado') return { texto: 'text-rose-700', dot: 'bg-rose-500' };
-    if (norm === 'Em Revisão') return { texto: 'text-purple-700', dot: 'bg-purple-500' };
-    if (norm === 'Não iniciado') return { texto: 'text-slate-600', dot: 'bg-slate-400' };
+    if (window.UiUtils) return window.UiUtils.obterEstiloDotStatus(status, s => this.ctrl.normalizarStatus(s));
     return { texto: 'text-indigo-700', dot: 'bg-indigo-500' };
   }
 
@@ -355,26 +344,9 @@ class TabelaComponent {
 
   aoAlternarStatus(statusNome, checado) {
     const todos = this.obterListaStatusConfigurados();
-    if (this.statusSelecionados.length === 0) {
-      if (!checado) {
-        this.statusSelecionados = todos.filter(s => s !== statusNome);
-      }
-    } else {
-      if (checado) {
-        this.statusSelecionados = this.statusSelecionados.filter(s => s !== 'NENHUM');
-        if (!this.statusSelecionados.includes(statusNome)) {
-          this.statusSelecionados.push(statusNome);
-        }
-        if (this.statusSelecionados.length === todos.length) {
-          this.statusSelecionados = [];
-        }
-      } else {
-        this.statusSelecionados = this.statusSelecionados.filter(s => s !== statusNome);
-        if (this.statusSelecionados.length === 0) {
-          this.statusSelecionados = ['NENHUM'];
-        }
-      }
-    }
+    this.statusSelecionados = window.UiUtils
+      ? window.UiUtils.alternarItemMultiselecao(this.statusSelecionados, todos, statusNome, checado, 'NENHUM')
+      : this.statusSelecionados;
     this.ctrl._setValue('filtroStatus', '');
     this.atualizarRotuloStatus();
     this.aplicarFiltros(true);
@@ -392,30 +364,19 @@ class TabelaComponent {
     const badgeQtd = document.getElementById('lblQtdStatusTabela');
     const btn = document.getElementById('btnToggleStatusTabelaDropdown');
     const todos = this.obterListaStatusConfigurados();
-    const sel = this.statusSelecionados;
-    let texto = 'Todos';
-    let qtdTexto = `Todos ativos (${todos.length})`;
-    if (sel.length === 0 || sel.length === todos.length) {
-      texto = 'Todos';
-      qtdTexto = `Todos ativos (${todos.length})`;
-    } else if (sel.includes('NENHUM')) {
-      texto = 'Nenhum';
-      qtdTexto = '0 ativos';
-    } else if (sel.length === 1) {
-      texto = sel[0];
-      qtdTexto = '1 selecionado';
-    } else {
-      texto = `${sel.length} sel.`;
-      qtdTexto = `${sel.length} selecionados`;
-    }
+    const { texto, qtdTexto, tooltip } = window.UiUtils
+      ? window.UiUtils.formatarRotuloMultiselecao(this.statusSelecionados, todos, {
+          sentinelaVazio: 'NENHUM',
+          rotuloTodos: 'Todos',
+          rotuloNenhum: 'Nenhum',
+          sufixoAtivos: 'ativos',
+          sufixoSelecionado: 'selecionado',
+          sufixoSelecionados: 'selecionados'
+        })
+      : { texto: 'Todos', qtdTexto: `Todos ativos (${todos.length})`, tooltip: 'Todos' };
     if (lbl) lbl.innerText = texto;
     if (badgeQtd) badgeQtd.innerText = qtdTexto;
-    if (btn) {
-      const tooltip = (sel.length === 0 || sel.length === todos.length)
-        ? 'Todos os status ativos'
-        : (sel.includes('NENHUM') ? 'Nenhum status' : sel.join(', '));
-      btn.title = `Status: ${tooltip}`;
-    }
+    if (btn) btn.title = `Status: ${tooltip}`;
   }
 
   // ================= LIMPEZA DE DATAS =================
@@ -588,29 +549,24 @@ class TabelaComponent {
     if (!table) return;
     const ths = table.querySelectorAll('thead th');
     const larguras = Array.from(ths).map(th => th.style.width || `${th.offsetWidth}px`);
-    try {
-      localStorage.setItem('brg_tabela_colunas_larguras_v2', JSON.stringify(larguras));
-    } catch (e) {}
+    window.StorageUtils?.setJson(window.STORAGE_KEYS.TABELA_LARGURAS, larguras);
   }
 
   restaurarLargurasColunasTabela() {
-    try {
-      const salvo = localStorage.getItem('brg_tabela_colunas_larguras_v2');
-      if (!salvo) return;
-      const larguras = JSON.parse(salvo);
-      const tbody = document.getElementById('corpoTabela');
-      const table = tbody?.closest('table');
-      if (!table) return;
-      const ths = table.querySelectorAll('thead th');
-      if (larguras.length === ths.length) {
-        ths.forEach((th, idx) => {
-          if (larguras[idx]) {
-            th.style.width = larguras[idx];
-            th.style.minWidth = larguras[idx];
-          }
-        });
-      }
-    } catch (e) {}
+    const larguras = window.StorageUtils?.getJson(window.STORAGE_KEYS.TABELA_LARGURAS, null);
+    if (!Array.isArray(larguras)) return;
+    const tbody = document.getElementById('corpoTabela');
+    const table = tbody?.closest('table');
+    if (!table) return;
+    const ths = table.querySelectorAll('thead th');
+    if (larguras.length === ths.length) {
+      ths.forEach((th, idx) => {
+        if (larguras[idx]) {
+          th.style.width = larguras[idx];
+          th.style.minWidth = larguras[idx];
+        }
+      });
+    }
   }
 
   // ================= FILTROS E BUSCA =================

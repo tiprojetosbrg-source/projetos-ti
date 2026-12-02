@@ -13,8 +13,10 @@ class ExecutivoComponent {
   // ================= PERSISTÊNCIA DA ORDEM DO RADAR =================
 
   carregarOrdemRadarSalva() {
+    const chave = window.STORAGE_KEYS?.RADAR_ORDEM || 'brg_radar_ordem_personalizada';
+    if (window.StorageUtils) return window.StorageUtils.getJson(chave, []);
     try {
-      const salvo = localStorage.getItem('brg_radar_ordem_personalizada');
+      const salvo = localStorage.getItem(chave);
       return salvo ? JSON.parse(salvo) : [];
     } catch (e) {
       return [];
@@ -22,8 +24,13 @@ class ExecutivoComponent {
   }
 
   salvarOrdemRadar() {
+    const chave = window.STORAGE_KEYS?.RADAR_ORDEM || 'brg_radar_ordem_personalizada';
+    if (window.StorageUtils) {
+      window.StorageUtils.setJson(chave, this.ordemRadarCriticos);
+      return;
+    }
     try {
-      localStorage.setItem('brg_radar_ordem_personalizada', JSON.stringify(this.ordemRadarCriticos));
+      localStorage.setItem(chave, JSON.stringify(this.ordemRadarCriticos));
     } catch (e) {}
   }
 
@@ -139,29 +146,11 @@ class ExecutivoComponent {
   // ================= CORES DE ETAPAS DO FUNIL =================
 
   obterCorDotEtapa(etapa) {
-    if (!etapa) return 'bg-slate-400';
-    const e = etapa.toLowerCase();
-    if (e.includes('planej')) return 'bg-sky-500';
-    if (e.includes('não') || e.includes('nao')) return 'bg-slate-400';
-    if (e.includes('dev')) return 'bg-blue-500';
-    if (e.includes('qa')) return 'bg-amber-500';
-    if (e.includes('uat')) return 'bg-purple-500';
-    if (e.includes('ag')) return 'bg-emerald-500';
-    if (e.includes('produ') || e.includes('conclu')) return 'bg-emerald-600';
-    return 'bg-slate-400';
+    return window.UiUtils ? window.UiUtils.obterCorDotEtapa(etapa) : 'bg-slate-400';
   }
 
   obterCorBarraEtapa(etapa) {
-    if (!etapa) return 'bg-slate-400';
-    const e = etapa.toLowerCase();
-    if (e.includes('planej')) return 'bg-sky-500';
-    if (e.includes('não') || e.includes('nao')) return 'bg-slate-400';
-    if (e.includes('dev')) return 'bg-blue-500';
-    if (e.includes('qa')) return 'bg-amber-500';
-    if (e.includes('uat')) return 'bg-purple-500';
-    if (e.includes('ag')) return 'bg-emerald-500';
-    if (e.includes('produ') || e.includes('conclu')) return 'bg-emerald-600';
-    return 'bg-emerald-500';
+    return window.UiUtils ? window.UiUtils.obterCorBarraEtapa(etapa) : 'bg-emerald-500';
   }
 
   // ================= RENDERIZAÇÃO DO PAINEL EXECUTIVO =================
