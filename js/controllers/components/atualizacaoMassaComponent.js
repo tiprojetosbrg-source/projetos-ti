@@ -158,8 +158,35 @@ class AtualizacaoMassaComponent {
     return ids.size;
   }
 
+  _obterAtividadesVisiveis() {
+    const banco = this.ctrl.bancoDados || [];
+    const termo = this.termoBuscaAtividades;
+    return banco.filter(item => {
+      if (!termo) return true;
+      const textoAtiv = `${item.id} ${item.titulo} ${item.cadeiaValor} ${item.area || ''} ${item.responsavel} ${item.status}`.toLowerCase();
+      if (textoAtiv.includes(termo)) return true;
+      const etapas = Array.isArray(item.etapasCiclo) ? item.etapasCiclo : [];
+      return etapas.some(et => {
+        const textoEt = `${et.nome || ''} ${et.titulo || ''} ${et.subetapa || ''} ${et.responsavel || ''}`.toLowerCase();
+        return textoEt.includes(termo);
+      });
+    });
+  }
+
   filtrarListaAtividades(termo) {
     this.termoBuscaAtividades = String(termo || '').toLowerCase().trim();
+    if (this.termoBuscaAtividades) {
+      const t = this.termoBuscaAtividades;
+      (this.ctrl.bancoDados || []).forEach(item => {
+        const etapas = Array.isArray(item.etapasCiclo) ? item.etapasCiclo : [];
+        const bateuEtapa = etapas.some(et =>
+          `${et.nome || ''} ${et.titulo || ''} ${et.subetapa || ''} ${et.responsavel || ''}`.toLowerCase().includes(t)
+        );
+        if (bateuEtapa) {
+          this.atividadesExpandidas.add(String(item.id).trim());
+        }
+      });
+    }
     this.renderizarListaAtividades();
   }
 
@@ -174,14 +201,14 @@ class AtualizacaoMassaComponent {
   }
 
   alternarExpandirTodas() {
-    const comEtapas = (this.ctrl.bancoDados || [])
+    const comEtapas = this._obterAtividadesVisiveis()
       .filter(it => Array.isArray(it.etapasCiclo) && it.etapasCiclo.length > 0)
       .map(it => String(it.id).trim());
-    const todasExpandidas = comEtapas.length > 0 && comEtapas.every(id => this.atividadesExpandidas.has(id));
-    if (todasExpandidas) {
-      this.atividadesExpandidas.clear();
+    const algumaExpandida = comEtapas.some(id => this.atividadesExpandidas.has(id));
+    if (algumaExpandida) {
+      comEtapas.forEach(id => this.atividadesExpandidas.delete(id));
     } else {
-      this.atividadesExpandidas = new Set(comEtapas);
+      comEtapas.forEach(id => this.atividadesExpandidas.add(id));
     }
     this.renderizarListaAtividades();
   }
@@ -268,11 +295,11 @@ class AtualizacaoMassaComponent {
 
     const btnExp = document.getElementById('btnToggleExpandirEtapasMassa');
     if (btnExp) {
-      const comEtapas = (this.ctrl.bancoDados || [])
+      const comEtapas = this._obterAtividadesVisiveis()
         .filter(it => Array.isArray(it.etapasCiclo) && it.etapasCiclo.length > 0)
         .map(it => String(it.id).trim());
-      const todasExpandidas = comEtapas.length > 0 && comEtapas.every(id => this.atividadesExpandidas.has(id));
-      btnExp.innerText = todasExpandidas ? 'Recolher etapas' : 'Expandir etapas';
+      const algumaExpandida = comEtapas.some(id => this.atividadesExpandidas.has(id));
+      btnExp.innerText = algumaExpandida ? 'Recolher etapas' : 'Expandir etapas';
     }
   }
 
@@ -281,19 +308,7 @@ class AtualizacaoMassaComponent {
     if (!container) return;
 
     const scrollAnterior = container.scrollTop;
-    const banco = this.ctrl.bancoDados || [];
-    const termo = this.termoBuscaAtividades;
-
-    const filtradas = banco.filter(item => {
-      if (!termo) return true;
-      const textoAtiv = `${item.id} ${item.titulo} ${item.cadeiaValor} ${item.area || ''} ${item.responsavel} ${item.status}`.toLowerCase();
-      if (textoAtiv.includes(termo)) return true;
-      const etapas = Array.isArray(item.etapasCiclo) ? item.etapasCiclo : [];
-      return etapas.some(et => {
-        const textoEt = `${et.nome || ''} ${et.titulo || ''} ${et.subetapa || ''} ${et.responsavel || ''}`.toLowerCase();
-        return textoEt.includes(termo);
-      });
-    });
+    const filtradas = this._obterAtividadesVisiveis();
 
     this.atualizarContadorAtividades();
 
@@ -314,10 +329,7 @@ class AtualizacaoMassaComponent {
         : this.idsSelecionados.has(idStr);
       const indeterminado = temEtapas && qtdEtapasSel > 0 && qtdEtapasSel < etapas.length;
 
-      const buscaBateuEtapa = Boolean(termo) && temEtapas && etapas.some(et =>
-        `${et.nome || ''} ${et.titulo || ''} ${et.subetapa || ''} ${et.responsavel || ''}`.toLowerCase().includes(termo)
-      );
-      const expandida = temEtapas && (this.atividadesExpandidas.has(idStr) || buscaBateuEtapa);
+      const expandida = temEtapas && this.atividadesExpandidas.has(idStr);
 
       const classePillEtapas = qtdEtapasSel === 0
         ? 'bg-slate-100 text-slate-500 border-slate-200'
