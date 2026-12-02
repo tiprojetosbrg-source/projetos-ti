@@ -21,6 +21,7 @@ class TabelaComponent {
       { id: 'desenvolvedor', rotulo: 'Desenvolvedor', padrao: false },
       { id: 'prioridade', rotulo: 'Prioridade', padrao: true },
       { id: 'status', rotulo: 'Status Geral', padrao: true },
+      { id: 'etapa', rotulo: 'Etapa Atual', padrao: true },
       { id: 'progresso', rotulo: 'Progresso (%)', padrao: true },
       { id: 'prazoInicio', rotulo: 'Prazo Início', padrao: false },
       { id: 'prazo', rotulo: 'Prazo Programado', padrao: true },
@@ -29,8 +30,10 @@ class TabelaComponent {
     ];
     this.catalogoEtapas = [
       { id: 'ordem', rotulo: 'Ordem (#)', padrao: true },
-      { id: 'fase', rotulo: 'Fase / Nome', padrao: true },
+      { id: 'fase', rotulo: 'Etapa (Macro)', padrao: true },
+      { id: 'subetapa', rotulo: 'Subetapa', padrao: true },
       { id: 'titulo', rotulo: 'Título da Etapa', padrao: true },
+      { id: 'prioridade', rotulo: 'Prioridade da Etapa', padrao: false },
       { id: 'responsavel', rotulo: 'Responsável', padrao: true },
       { id: 'dataInicio', rotulo: 'Data Início', padrao: false },
       { id: 'dataProgramada', rotulo: 'Data Programada', padrao: true },
@@ -38,8 +41,10 @@ class TabelaComponent {
       { id: 'status', rotulo: 'Situação', padrao: true },
       { id: 'obs', rotulo: 'Observações', padrao: true }
     ];
+    this.VERSAO_SCHEMA_COLUNAS = 2;
     this.colunasMasterAtivas = this.carregarColunasSalvas(window.STORAGE_KEYS?.COLS_MASTER || 'brg_report_cols_master', this.catalogoMaster);
     this.colunasEtapasAtivas = this.carregarColunasSalvas(window.STORAGE_KEYS?.COLS_ETAPAS || 'brg_report_cols_etapas', this.catalogoEtapas);
+    this._migrarColunasNovasSeNecessario();
   }
 
   get itensPorPagina() { return this.ctrl.itensPorPagina; }
@@ -51,14 +56,39 @@ class TabelaComponent {
 
   carregarColunasSalvas(chaveStorage, catalogo) {
     const arr = window.StorageUtils ? window.StorageUtils.getJson(chaveStorage, null) : null;
-    if (Array.isArray(arr) && arr.length > 0) return arr;
+    if (Array.isArray(arr) && arr.length > 0) {
+      const idsValidos = new Set(catalogo.map(c => c.id));
+      const filtradas = arr.filter(id => idsValidos.has(id));
+      if (filtradas.length > 0) return filtradas;
+    }
     return catalogo.filter(c => c.padrao).map(c => c.id);
+  }
+
+  _migrarColunasNovasSeNecessario() {
+    if (!window.StorageUtils) return;
+    const chaveVersao = window.STORAGE_KEYS?.COLS_SCHEMA_VERSION || 'brg_report_cols_schema_v';
+    const versaoSalva = parseInt(window.StorageUtils.getString(chaveVersao, '1') || '1', 10);
+    if (versaoSalva >= this.VERSAO_SCHEMA_COLUNAS) return;
+
+    const novasMaster = ['tipo', 'cadeiaValor', 'area', 'etapa'];
+    const novasEtapas = ['subetapa'];
+    novasMaster.forEach(id => {
+      if (!this.colunasMasterAtivas.includes(id)) this.colunasMasterAtivas.push(id);
+    });
+    novasEtapas.forEach(id => {
+      if (!this.colunasEtapasAtivas.includes(id)) this.colunasEtapasAtivas.push(id);
+    });
+
+    this.salvarColunasNoStorage();
+    window.StorageUtils.setString(chaveVersao, String(this.VERSAO_SCHEMA_COLUNAS));
   }
 
   salvarColunasNoStorage() {
     if (!window.StorageUtils) return;
     window.StorageUtils.setJson(window.STORAGE_KEYS.COLS_MASTER, this.colunasMasterAtivas);
     window.StorageUtils.setJson(window.STORAGE_KEYS.COLS_ETAPAS, this.colunasEtapasAtivas);
+    const chaveVersao = window.STORAGE_KEYS?.COLS_SCHEMA_VERSION || 'brg_report_cols_schema_v';
+    window.StorageUtils.setString(chaveVersao, String(this.VERSAO_SCHEMA_COLUNAS));
   }
 
   // ================= MODAL DE FILTROS =================
@@ -403,6 +433,7 @@ class TabelaComponent {
         if (col.id === 'tipo') val = val || 'Projeto';
         if (col.id === 'prioridade') val = String(val || '').split(' ')[0];
         if (col.id === 'status') val = this.ctrl.normalizarStatus(val);
+        if (col.id === 'etapa') val = item.tipo === 'Pendência' ? '' : (item.etapa || '');
         return val !== undefined && val !== null ? val : '';
       };
 
@@ -418,7 +449,7 @@ class TabelaComponent {
 
       const etapas = (item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
         ? item.etapasCiclo
-        : [{ nome: item.etapa || '', titulo: '', responsavel: item.responsavel || '', dataInicio: item.etapaDataInicio || '', dataProgramada: item.etapaInicio, dataEntrega: item.etapaFim, obs: item.etapaObs }];
+        : [{ nome: item.etapa || '', subetapa: '', titulo: '', prioridade: '', responsavel: item.responsavel || '', dataInicio: item.etapaDataInicio || '', dataProgramada: item.etapaInicio, dataEntrega: item.etapaFim, obs: item.etapaObs }];
 
       etapas.forEach((etapa, idx) => {
         const linhaObj = {};
@@ -427,7 +458,9 @@ class TabelaComponent {
           let valEtapa = '';
           if (col.id === 'ordem') valEtapa = idx + 1;
           else if (col.id === 'fase') valEtapa = etapa.nome || '';
+          else if (col.id === 'subetapa') valEtapa = etapa.subetapa || '';
           else if (col.id === 'titulo') valEtapa = etapa.titulo || '';
+          else if (col.id === 'prioridade') valEtapa = etapa.prioridade || '';
           else if (col.id === 'responsavel') valEtapa = etapa.responsavel || '';
           else if (col.id === 'dataInicio') valEtapa = etapa.dataInicio || '';
           else if (col.id === 'dataProgramada') valEtapa = etapa.dataProgramada || '';
@@ -442,6 +475,10 @@ class TabelaComponent {
     });
 
     const worksheet = XLSX.utils.json_to_sheet(linhasPlanilha);
+    if (linhasPlanilha.length > 0) {
+      const chaves = Object.keys(linhasPlanilha[0]);
+      worksheet['!cols'] = chaves.map(k => ({ wch: k.includes('Título') || k.includes('Observa') ? 36 : (k.includes('ID') || k.includes('Ordem') ? 12 : 20) }));
+    }
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Atividades_Filtradas');
     const dataHoje = new Date().toISOString().slice(0, 10);

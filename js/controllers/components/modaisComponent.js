@@ -242,8 +242,10 @@ class ModaisComponent {
         ...(this.ctrl.configuracoes.statusList || []).map((st, i) => ({ tipo: 'STATUS', chave: st, valor: String(i + 1) })),
         ...(this.ctrl.configuracoes.prioridades || ['P0 - Crítica', 'P1 - Alta', 'P2 - Média', 'P3 - Baixa']).map((pr, i) => ({ tipo: 'PRIORIDADE', chave: pr, valor: String(i + 1) })),
         ...(this.ctrl.configuracoes.etapas || []).map(e => ({ tipo: 'ETAPA', chave: typeof e === 'string' ? e : e.nome, valor: `${typeof e === 'string' ? 50 : e.peso}%` })),
+        ...(this.ctrl.configuracoes.subetapas || []).map(sub => ({ tipo: 'SUBETAPA', chave: sub, valor: 'Ativo' })),
         ...(this.ctrl.configuracoes.listaCadeiaValor || []).map(cv => ({ tipo: 'CADEIA_VALOR', chave: cv, valor: 'Ativo' })),
         ...(this.ctrl.configuracoes.cadeiasValor || []).map(c => ({ tipo: 'PROJETO_FRENTE', chave: c, valor: 'Ativo' })),
+        ...(this.ctrl.configuracoes.areas || []).map(ar => ({ tipo: 'AREA', chave: ar, valor: 'Ativo' })),
         ...(this.ctrl.configuracoes.equipes || []).map(eq => ({ tipo: 'EQUIPE', chave: eq, valor: 'Ativo' })),
         ...(this.ctrl.configuracoes.anosRoadmap || []).map(ano => ({ tipo: 'ANO_ROADMAP', chave: String(ano), valor: 'Ativo' }))
       ];

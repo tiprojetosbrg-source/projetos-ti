@@ -148,6 +148,16 @@ class ExcelService {
     return { nome: this.nomeArquivo };
   }
 
+  _obterSubetapaAtiva(item) {
+    if (!item || item.tipo === 'Pendência') return '';
+    if (Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0) {
+      const emExecucao = item.etapasCiclo.find(e => !e.concluida && !(e.dataEntrega && String(e.dataEntrega).trim() !== ''));
+      const alvo = emExecucao || item.etapasCiclo[item.etapasCiclo.length - 1];
+      return alvo?.subetapa || '';
+    }
+    return item.subetapa || '';
+  }
+
   gerarWorkbookCompleto(dados, configs) {
     this.verificarSheetJsDisponivel();
     const cfg = configs || window.configuracoesPadrao;
@@ -164,6 +174,7 @@ class ExcelService {
       'Prioridade': item.prioridade,
       'Status': item.status,
       'Etapa': item.tipo === 'Pendência' ? '' : (item.etapa || 'Dev'),
+      'Subetapa': this._obterSubetapaAtiva(item),
       'Data_Inicio': item.etapaDataInicio || '',
       'Data_Programada': item.etapaInicio || '',
       'Data_Conclusao': item.etapaFim || '',
@@ -193,6 +204,7 @@ class ExcelService {
       { wch: 14 }, // Prioridade
       { wch: 14 }, // Status
       { wch: 14 }, // Etapa
+      { wch: 18 }, // Subetapa
       { wch: 16 }, // Data_Inicio
       { wch: 16 }, // Data_Programada
       { wch: 16 }, // Data_Conclusao
@@ -213,13 +225,18 @@ class ExcelService {
     // 2. Aba tb_Detalhes_ID
     const linhasDetalhes = (dados || []).map(item => ({
       'ID': item.id,
+      'Tipo': item.tipo || 'Projeto',
       'Atividade': item.titulo,
       'Cadeia_Valor': item.macroCadeiaValor || '',
-      'Etapa_Atual': item.etapa || 'Dev',
+      'Projetos_Frentes': item.cadeiaValor,
+      'Area': item.area || '',
+      'Etapa_Atual': item.tipo === 'Pendência' ? '' : (item.etapa || 'Dev'),
+      'Subetapa_Atual': this._obterSubetapaAtiva(item),
       'Data_Inicio': item.etapaDataInicio || '',
       'Data_Programada': item.etapaInicio || '',
       'Data_Conclusao': item.etapaFim || '',
       'Observacoes_Etapa': item.etapaObs || '',
+      'Observacoes': item.observacoes || '',
       'Trilha_Etapas_Ciclo': item.etapasCiclo ? JSON.stringify(item.etapasCiclo) : '',
       'Lider_Tech_Protheus': item.liderTechProtheus || '',
       'Lider_Tech_Webtrade': item.liderTechWebtrade || '',
@@ -230,7 +247,6 @@ class ExcelService {
       'Prazo_Inicio_Mes': item.prazoInicio || '',
       'Prazo_Programado_Mes': item.prazo,
       'Conclusao_Mes': item.conclusao || '',
-      'Projetos_Frentes': item.cadeiaValor,
       'Equipe': item.equipe,
       'Status': item.status,
       'Prioridade': item.prioridade,
@@ -240,13 +256,18 @@ class ExcelService {
     const wsDetalhes = XLSX.utils.json_to_sheet(linhasDetalhes);
     wsDetalhes['!cols'] = [
       { wch: 8 },  // ID
+      { wch: 12 }, // Tipo
       { wch: 42 }, // Atividade
       { wch: 20 }, // Cadeia_Valor
+      { wch: 18 }, // Projetos_Frentes
+      { wch: 16 }, // Area
       { wch: 14 }, // Etapa_Atual
+      { wch: 18 }, // Subetapa_Atual
       { wch: 16 }, // Data_Inicio
       { wch: 16 }, // Data_Programada
       { wch: 16 }, // Data_Conclusao
       { wch: 35 }, // Observacoes_Etapa
+      { wch: 35 }, // Observacoes
       { wch: 35 }, // Trilha_Etapas_Ciclo
       { wch: 22 }, // Lider_Tech_Protheus
       { wch: 22 }, // Lider_Tech_Webtrade
@@ -257,7 +278,6 @@ class ExcelService {
       { wch: 16 }, // Prazo_Inicio_Mes
       { wch: 18 }, // Prazo_Programado_Mes
       { wch: 14 }, // Conclusao_Mes
-      { wch: 18 }, // Projetos_Frentes
       { wch: 18 }, // Equipe
       { wch: 14 }, // Status
       { wch: 14 }, // Prioridade
@@ -275,8 +295,10 @@ class ExcelService {
         'Chave': typeof etapa === 'string' ? etapa : etapa.nome,
         'Valor': typeof etapa === 'string' ? '50%' : `${etapa.peso}%`
       })),
+      ...(cfg.subetapas || []).map(sub => ({ 'Tipo': 'SUBETAPA', 'Chave': sub, 'Valor': 'Ativo' })),
       ...(cfg.listaCadeiaValor || []).map(cv => ({ 'Tipo': 'CADEIA_VALOR', 'Chave': cv, 'Valor': 'Ativo' })),
       ...(cfg.cadeiasValor || []).map(c => ({ 'Tipo': 'PROJETO_FRENTE', 'Chave': c, 'Valor': 'Ativo' })),
+      ...(cfg.areas || []).map(ar => ({ 'Tipo': 'AREA', 'Chave': ar, 'Valor': 'Ativo' })),
       ...(cfg.equipes || []).map(eq => ({ 'Tipo': 'EQUIPE', 'Chave': eq, 'Valor': 'Ativo' })),
       ...(cfg.anosRoadmap || [2025, 2026, 2027]).map(ano => ({ 'Tipo': 'ANO_ROADMAP', 'Chave': String(ano), 'Valor': 'Ativo' }))
     ];
@@ -585,8 +607,10 @@ class ExcelService {
       statusList: [],
       prioridades: [],
       etapas: [],
+      subetapas: [],
       listaCadeiaValor: [],
       cadeiasValor: [],
+      areas: [],
       equipes: [],
       anosRoadmap: []
     };
@@ -604,6 +628,8 @@ class ExcelService {
         if (!cfg.statusList.includes(chave)) cfg.statusList.push(chave);
       } else if (tipo === 'PRIORIDADE' && chave) {
         if (!cfg.prioridades.includes(chave)) cfg.prioridades.push(chave);
+      } else if (tipo === 'SUBETAPA' && chave) {
+        if (!cfg.subetapas.includes(chave)) cfg.subetapas.push(chave);
       } else if (tipo === 'ETAPA' && chave) {
         chave = window.DataUtils ? window.DataUtils.normalizarEtapa(chave) : chave;
         let pesoNum = parseInt(valor.replace(/\D/g, ''), 10);
@@ -613,7 +639,9 @@ class ExcelService {
         }
       } else if (tipo === 'CADEIA_VALOR' && chave) {
         if (!cfg.listaCadeiaValor.includes(chave)) cfg.listaCadeiaValor.push(chave);
-      } else if ((tipo.includes('PROJETO') || tipo.includes('CADEIA') || tipo.includes('AREA')) && chave) {
+      } else if (tipo === 'AREA' && chave) {
+        if (!cfg.areas.includes(chave)) cfg.areas.push(chave);
+      } else if ((tipo.includes('PROJETO') || tipo.includes('CADEIA')) && chave) {
         if (!cfg.cadeiasValor.includes(chave)) cfg.cadeiasValor.push(chave);
       } else if ((tipo.includes('EQUIPE') || tipo.includes('CATEGORIA')) && chave) {
         if (!cfg.equipes.includes(chave)) cfg.equipes.push(chave);

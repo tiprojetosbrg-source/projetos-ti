@@ -5,6 +5,7 @@ const STORAGE_KEYS = {
   FORM_RASCUNHO: 'brg_formulario_rascunho',
   COLS_MASTER: 'brg_report_cols_master',
   COLS_ETAPAS: 'brg_report_cols_etapas',
+  COLS_SCHEMA_VERSION: 'brg_report_cols_schema_v',
   TABELA_LARGURAS: 'brg_tabela_colunas_larguras_v2',
   ROADMAP_LARGURA: 'brg_roadmap_coluna_largura',
   EXEC_ENTREGA: 'brg_visao_executiva_entrega_customizada',

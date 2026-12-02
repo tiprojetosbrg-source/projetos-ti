@@ -146,6 +146,7 @@ const DataUtils = {
       base.etapasCiclo = base.etapasCiclo.map(et => ({
         ...et,
         nome: this.normalizarEtapa(et.nome),
+        subetapa: this.sanitizarTextoLegado(et.subetapa || ''),
         titulo: this.sanitizarTextoLegado(et.titulo || ''),
         prioridade: et.prioridade ? this.normalizarPrioridade(et.prioridade, '') : '',
         responsavel: this.sanitizarTextoLegado(et.responsavel || ''),
