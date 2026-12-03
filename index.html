@@ -1532,6 +1532,17 @@
           </div>
         </div>
 
+        <!-- Bloco de Checklist da Pendência (exibido quando há itens) -->
+        <div id="blocoDetalhesChecklistPendencia" class="hidden border border-amber-200/90 rounded-xl p-3.5 space-y-2.5 bg-white shadow-2xs">
+          <div class="flex items-center justify-between gap-2 border-b border-amber-100 pb-2">
+            <span class="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+              <i class="fa-solid fa-list-check text-amber-600"></i> Checklist da Pendência
+            </span>
+            <span id="detalheChecklistBadge" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">0/0 • 0%</span>
+          </div>
+          <div id="detalheChecklistLista" class="space-y-1.5"></div>
+        </div>
+
         <!-- Bloco de Observações (exibido quando preenchido / Pendências) -->
         <div id="blocoDetalhesObservacoes" class="hidden border border-amber-200/90 rounded-xl p-3.5 space-y-1.5 bg-amber-50/30 shadow-2xs">
           <div class="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
@@ -2058,6 +2069,46 @@
                 id="inputPendDataFinal"
                 class="w-full px-3 py-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white text-slate-800 font-mono font-medium text-xs shadow-2xs transition cursor-pointer"
               >
+            </div>
+          </div>
+
+          <!-- Checklist / Listas da Pendência (define o progresso % da pendência) -->
+          <div class="bg-amber-50/40 border border-amber-200/80 rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-list-check text-amber-600 text-xs"></i>
+                <span class="font-semibold text-slate-800 text-xs">Lista de Itens (Checklist)</span>
+                <span class="text-[10px] text-slate-500 hidden sm:inline">• Marque os itens finalizados para calcular o progresso</span>
+              </div>
+              <span id="badgeProgressoChecklistPend" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-white border border-amber-200 text-amber-800">
+                0/0 • 0%
+              </span>
+            </div>
+
+            <div class="w-full bg-amber-100/80 rounded-full h-1.5 overflow-hidden">
+              <div id="barraProgressoChecklistPend" class="bg-amber-500 h-1.5 rounded-full transition-all duration-300" style="width: 0%;"></div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <input
+                type="text"
+                id="inputNovoItemChecklistPend"
+                maxlength="200"
+                placeholder="Digite um item da lista e pressione Enter..."
+                onkeydown="if(event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); app.adicionarItemChecklistPendencia(); }"
+                class="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 bg-white text-slate-800 text-xs shadow-2xs"
+              >
+              <button
+                type="button"
+                onclick="app.adicionarItemChecklistPendencia()"
+                class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition flex items-center gap-1.5 shadow-2xs active:scale-95 shrink-0 cursor-pointer"
+              >
+                <i class="fa-solid fa-plus text-[10px] text-amber-400"></i>
+                <span>Adicionar</span>
+              </button>
+            </div>
+
+            <div id="containerChecklistPendencia" class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
             </div>
           </div>
 

@@ -5,6 +5,7 @@ class AtividadeFormComponent {
     this.editandoId = null;
     this.idSugeridoAutomatico = null;
     this.etapasFormAtual = [];
+    this.checklistPendenciaFormAtual = [];
     this.abaFormAtiva = 'projeto';
   }
 
@@ -51,6 +52,7 @@ class AtividadeFormComponent {
           prioridade: document.getElementById('inputPendPrioridade')?.value || '',
           dataProgramada: document.getElementById('inputPendDataProgramada')?.value || '',
           dataFinal: document.getElementById('inputPendDataFinal')?.value || '',
+          checklistPendencia: this.checklistPendenciaFormAtual || [],
           observacoes: document.getElementById('inputPendObservacoes')?.value || ''
         }
       };
@@ -105,6 +107,10 @@ class AtividadeFormComponent {
         this.ctrl._setValue('inputPendDataProgramada', rascunho.dadosPendencia.dataProgramada || '');
         this.ctrl._setValue('inputPendDataFinal', rascunho.dadosPendencia.dataFinal || '');
         this.ctrl._setValue('inputPendObservacoes', rascunho.dadosPendencia.observacoes || '');
+        this.checklistPendenciaFormAtual = Array.isArray(rascunho.dadosPendencia.checklistPendencia)
+          ? rascunho.dadosPendencia.checklistPendencia
+          : [];
+        this.renderizarChecklistPendenciaForm();
       }
 
       this.alternarAbaForm(rascunho.abaFormAtiva === 'pendencia' ? 'pendencia' : 'projeto', false);
@@ -666,6 +672,9 @@ class AtividadeFormComponent {
     this.ctrl._setValue('inputPendDataProgramada', hojeISO);
     this.ctrl._setValue('inputPendDataFinal', '');
     this.ctrl._setValue('inputPendObservacoes', '');
+    this.ctrl._setValue('inputNovoItemChecklistPend', '');
+    this.checklistPendenciaFormAtual = [];
+    this.renderizarChecklistPendenciaForm();
 
     this.alternarAbaForm('projeto', false);
 
@@ -743,6 +752,15 @@ class AtividadeFormComponent {
     this.ctrl._setValue('inputPendDataProgramada', normalizarData(item.prazo || ''));
     this.ctrl._setValue('inputPendDataFinal', normalizarData(item.conclusao || ''));
     this.ctrl._setValue('inputPendObservacoes', item.observacoes || '');
+    this.ctrl._setValue('inputNovoItemChecklistPend', '');
+    this.checklistPendenciaFormAtual = Array.isArray(item.checklistPendencia)
+      ? JSON.parse(JSON.stringify(item.checklistPendencia)).map((c, idx) => ({
+          id: c.id || (Date.now() + idx),
+          titulo: c.titulo || '',
+          concluida: Boolean(c.concluida)
+        }))
+      : [];
+    this.renderizarChecklistPendenciaForm();
 
     this.alternarAbaForm(isPendencia ? 'pendencia' : 'projeto', false);
 
@@ -934,6 +952,139 @@ class AtividadeFormComponent {
     await this.ctrl.salvarAtividadeCloud(id, { atualizarContador });
   }
 
+  // ================= CHECKLIST DA ABA PENDÊNCIAS =================
+  _atualizarIndicadorProgressoChecklistPend() {
+    const lista = Array.isArray(this.checklistPendenciaFormAtual) ? this.checklistPendenciaFormAtual : [];
+    const total = lista.length;
+    const feitas = lista.filter(c => Boolean(c.concluida)).length;
+    const pct = total > 0 ? Math.round((feitas / total) * 100) : 0;
+
+    const badge = document.getElementById('badgeProgressoChecklistPend');
+    const barra = document.getElementById('barraProgressoChecklistPend');
+    if (badge) {
+      badge.innerText = `${feitas}/${total} • ${pct}%`;
+      badge.className = pct === 100 && total > 0
+        ? 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800'
+        : 'text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-white border border-amber-200 text-amber-800';
+    }
+    if (barra) {
+      barra.style.width = `${pct}%`;
+      barra.className = pct === 100 && total > 0
+        ? 'bg-emerald-500 h-1.5 rounded-full transition-all duration-300'
+        : 'bg-amber-500 h-1.5 rounded-full transition-all duration-300';
+    }
+    return { total, feitas, pct };
+  }
+
+  _recalcularStatusPeloChecklistPendencia() {
+    const { total, feitas, pct } = this._atualizarIndicadorProgressoChecklistPend();
+    const selStatus = document.getElementById('inputPendStatus');
+    if (!selStatus || total === 0) return;
+
+    const statusAtual = this.ctrl.normalizarStatus(selStatus.value);
+    if (pct === 100) {
+      selStatus.value = 'Concluído';
+    } else if (feitas > 0 && (statusAtual === 'Não iniciado' || statusAtual === 'Concluído')) {
+      selStatus.value = 'Em Andamento';
+    } else if (feitas === 0 && statusAtual === 'Concluído') {
+      selStatus.value = 'Em Andamento';
+    }
+  }
+
+  renderizarChecklistPendenciaForm() {
+    const container = document.getElementById('containerChecklistPendencia');
+    this._atualizarIndicadorProgressoChecklistPend();
+    if (!container) return;
+
+    const lista = Array.isArray(this.checklistPendenciaFormAtual) ? this.checklistPendenciaFormAtual : [];
+    if (lista.length === 0) {
+      container.innerHTML = `
+        <div class="text-[11px] text-slate-400 italic py-2 px-2.5 bg-white/70 border border-dashed border-amber-200 rounded-lg text-center">
+          Nenhum item adicionado. Adicione itens acima para acompanhar o progresso (%) desta pendência.
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = lista.map((item, idx) => `
+      <div class="flex items-center gap-2 px-2.5 py-1.5 bg-white border ${item.concluida ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'} rounded-lg shadow-2xs transition">
+        <input
+          type="checkbox"
+          ${item.concluida ? 'checked' : ''}
+          onchange="app.aoAlternarItemChecklistPendencia(${idx}, this.checked)"
+          class="rounded text-emerald-600 focus:ring-0 cursor-pointer h-3.5 w-3.5 shrink-0"
+          title="Marcar item como finalizado"
+        >
+        <span class="font-mono text-[10px] text-slate-400 shrink-0">#${idx + 1}</span>
+        <input
+          type="text"
+          value="${this.ctrl.escapeHtml(item.titulo || '')}"
+          maxlength="200"
+          oninput="app.aoAlterarTituloItemChecklistPendencia(${idx}, this.value)"
+          class="flex-1 bg-transparent border-none outline-none text-xs ${item.concluida ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}"
+          placeholder="Descrição do item..."
+        >
+        <span class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${item.concluida ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
+          ${item.concluida ? 'Finalizado' : 'Pendente'}
+        </span>
+        <button
+          type="button"
+          onclick="app.removerItemChecklistPendencia(${idx})"
+          class="text-slate-300 hover:text-rose-600 p-1 rounded hover:bg-rose-50 transition shrink-0 cursor-pointer"
+          title="Remover item da lista"
+        >
+          <i class="fa-solid fa-trash-can text-[10px]"></i>
+        </button>
+      </div>
+    `).join('');
+  }
+
+  adicionarItemChecklistPendencia() {
+    const input = document.getElementById('inputNovoItemChecklistPend');
+    if (!input) return;
+    const titulo = input.value.trim().slice(0, 200);
+    if (!titulo) {
+      input.focus();
+      return;
+    }
+
+    if (!Array.isArray(this.checklistPendenciaFormAtual)) {
+      this.checklistPendenciaFormAtual = [];
+    }
+    this.checklistPendenciaFormAtual.push({
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      titulo,
+      concluida: false
+    });
+    input.value = '';
+    this.renderizarChecklistPendenciaForm();
+    this._recalcularStatusPeloChecklistPendencia();
+    this.salvarRascunhoForm();
+    input.focus();
+  }
+
+  aoAlternarItemChecklistPendencia(index, checado) {
+    if (!this.checklistPendenciaFormAtual[index]) return;
+    this.checklistPendenciaFormAtual[index].concluida = Boolean(checado);
+    this.renderizarChecklistPendenciaForm();
+    this._recalcularStatusPeloChecklistPendencia();
+    this.salvarRascunhoForm();
+  }
+
+  aoAlterarTituloItemChecklistPendencia(index, valor) {
+    if (!this.checklistPendenciaFormAtual[index]) return;
+    this.checklistPendenciaFormAtual[index].titulo = String(valor || '').slice(0, 200);
+    this.salvarRascunhoForm();
+  }
+
+  removerItemChecklistPendencia(index) {
+    if (!this.checklistPendenciaFormAtual[index]) return;
+    this.checklistPendenciaFormAtual.splice(index, 1);
+    this.renderizarChecklistPendenciaForm();
+    this._recalcularStatusPeloChecklistPendencia();
+    this.salvarRascunhoForm();
+  }
+
   async salvarPendenciaForm(event) {
     event.preventDefault();
     let id = document.getElementById('inputId')?.value.trim();
@@ -948,6 +1099,20 @@ class AtividadeFormComponent {
     const prazo = normalizarData(document.getElementById('inputPendDataProgramada')?.value || '');
     const conclusao = normalizarData(document.getElementById('inputPendDataFinal')?.value || '');
     const observacoes = (document.getElementById('inputPendObservacoes')?.value || '').trim().slice(0, 500);
+
+    // Se houver texto digitado no input de novo item ainda não clicado, adiciona automaticamente antes de salvar
+    const inputNovoItem = document.getElementById('inputNovoItemChecklistPend');
+    if (inputNovoItem && inputNovoItem.value.trim()) {
+      this.adicionarItemChecklistPendencia();
+    }
+
+    const checklistSalvar = (Array.isArray(this.checklistPendenciaFormAtual) ? this.checklistPendenciaFormAtual : [])
+      .map((c, idx) => ({
+        id: c.id || (Date.now() + idx),
+        titulo: String(c.titulo || '').trim().slice(0, 200),
+        concluida: Boolean(c.concluida)
+      }))
+      .filter(c => c.titulo !== '');
 
     if (!id || !titulo || !responsavel) {
       this.ctrl.exibirToast('Preencha os campos obrigatórios (Título e Responsável).', 'erro');
@@ -965,7 +1130,13 @@ class AtividadeFormComponent {
       this.ctrl.configuracoes.cadeiasValor.push(cadeiaValor);
     }
 
-    const progresso = (status === 'Concluído' || conclusao) ? 100 : 0;
+    let progresso = 0;
+    if (status === 'Concluído' || conclusao) {
+      progresso = 100;
+    } else if (checklistSalvar.length > 0) {
+      const feitas = checklistSalvar.filter(c => c.concluida).length;
+      progresso = Math.round((feitas / checklistSalvar.length) * 100);
+    }
 
     const { id: idResolvido, atualizarContador } = await this._resolverIdParaCriacao(id);
     id = idResolvido;
@@ -994,7 +1165,8 @@ class AtividadeFormComponent {
       etapaFim: '',
       etapaObs: '',
       observacoes,
-      etapasCiclo: []
+      etapasCiclo: [],
+      checklistPendencia: checklistSalvar
     };
 
     const idBusca = window.DataUtils ? window.DataUtils.normalizarId(id) : id;

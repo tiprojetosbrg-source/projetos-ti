@@ -238,6 +238,7 @@ class ExcelService {
       'Observacoes_Etapa': item.etapaObs || '',
       'Observacoes': item.observacoes || '',
       'Trilha_Etapas_Ciclo': item.etapasCiclo ? JSON.stringify(item.etapasCiclo) : '',
+      'Checklist_Pendencia': (item.checklistPendencia && item.checklistPendencia.length > 0) ? JSON.stringify(item.checklistPendencia) : '',
       'Lider_Tech_Protheus': item.liderTechProtheus || '',
       'Lider_Tech_Webtrade': item.liderTechWebtrade || '',
       'Desenvolvedor': item.desenvolvedor || '',
@@ -269,6 +270,7 @@ class ExcelService {
       { wch: 35 }, // Observacoes_Etapa
       { wch: 35 }, // Observacoes
       { wch: 35 }, // Trilha_Etapas_Ciclo
+      { wch: 35 }, // Checklist_Pendencia
       { wch: 22 }, // Lider_Tech_Protheus
       { wch: 22 }, // Lider_Tech_Webtrade
       { wch: 18 }, // Desenvolvedor
@@ -483,6 +485,7 @@ class ExcelService {
 
     const json = XLSX.utils.sheet_to_json(worksheet);
     const mapaTrilhas = {};
+    const mapaChecklists = {};
     const mapaDetalhesExtras = {};
 
     if (workbook.SheetNames.includes(window.NOME_ABA_DETALHES || 'tb_Detalhes_ID')) {
@@ -499,6 +502,14 @@ class ExcelService {
                 mapaTrilhas[rawId] = JSON.parse(trilhaStr);
               } catch (e) {
                 console.warn(`Trilha inválida para ID ${rawId}:`, e);
+              }
+            }
+            const checklistStr = row.Checklist_Pendencia || '';
+            if (checklistStr) {
+              try {
+                mapaChecklists[rawId] = JSON.parse(checklistStr);
+              } catch (e) {
+                console.warn(`Checklist inválido para ID ${rawId}:`, e);
               }
             }
           }
@@ -575,6 +586,7 @@ class ExcelService {
         etapaObs: obs,
         observacoes,
         etapasCiclo: tipo === 'Pendência' ? [] : etapasCiclo,
+        checklistPendencia: tipo === 'Pendência' ? (mapaChecklists[parsedId] || []) : [],
         liderTechProtheus: String(row.Lider_Tech_Protheus || row.LiderTechProtheus || rowDet.Lider_Tech_Protheus || ''),
         liderTechWebtrade: String(row.Lider_Tech_Webtrade || row.LiderTechWebtrade || rowDet.Lider_Tech_Webtrade || ''),
         desenvolvedor: String(row.Desenvolvedor || row.Dev || rowDet.Desenvolvedor || ''),

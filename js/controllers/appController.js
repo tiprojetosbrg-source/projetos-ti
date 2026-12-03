@@ -955,6 +955,7 @@ class AppController {
       'removerEquipeConfig', 'adicionarPrioridadeConfig', 'removerPrioridadeConfig',
       'salvarConfiguracoesForm',
       'abrirModalDetalhesId', 'fecharModalDetalhesId', 'filtrarEtapasDetalheModal', 'limparFiltrosEtapasDetalhe',
+      'aoAlternarChecklistDetalhe',
       'abrirModalEdicaoEtapaIndividual', 'fecharModalEdicaoEtapaIndividual',
       'aoAlternarConclusaoModalEtapaRapida', 'salvarEdicaoEtapaIndividual',
       'aoMudarTipoDependenciaModalRapida', 'aoMudarAtividadeDependenciaModalRapida',
@@ -967,6 +968,9 @@ class AppController {
       'removerEtapaSequencial', 'moverEtapaSequencial', 'recalcularProgressoPelasEtapas',
       'aplicarPesoEtapaAtual', 'fecharModalForm', 'alternarAbaForm',
       'salvarItemForm', 'salvarPendenciaForm',
+      'renderizarChecklistPendenciaForm', 'adicionarItemChecklistPendencia',
+      'aoAlternarItemChecklistPendencia', 'aoAlterarTituloItemChecklistPendencia',
+      'removerItemChecklistPendencia',
       'confirmarExclusao', 'fecharModalExclusao', 'executarExclusao',
       'alternarAbaPreview', 'abrirModalPreviewExcel', 'renderizarConteudoPreviewExcel', 'fecharModalPreviewExcel'
     ]);

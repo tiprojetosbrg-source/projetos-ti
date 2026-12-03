@@ -44,6 +44,8 @@ class DetalhesModalComponent {
       }
     }
 
+    this.renderizarChecklistDetalheModal(item);
+
     const blocoEtapas = document.getElementById('blocoDetalhesEtapas');
     if (blocoEtapas) blocoEtapas.classList.toggle('hidden', isPendencia);
 
@@ -108,6 +110,82 @@ class DetalhesModalComponent {
     this.detalheItemAtual = null;
     this.etapasDetalhesOriginais = [];
     document.getElementById('modalDetalhesId')?.classList.add('hidden');
+  }
+
+  renderizarChecklistDetalheModal(item = this.detalheItemAtual) {
+    const bloco = document.getElementById('blocoDetalhesChecklistPendencia');
+    const listaEl = document.getElementById('detalheChecklistLista');
+    const badgeEl = document.getElementById('detalheChecklistBadge');
+    if (!bloco || !listaEl) return;
+
+    const isPendencia = item && item.tipo === 'Pendência';
+    const checklist = Array.isArray(item?.checklistPendencia) ? item.checklistPendencia : [];
+
+    if (!isPendencia || checklist.length === 0) {
+      bloco.classList.add('hidden');
+      listaEl.innerHTML = '';
+      return;
+    }
+
+    const total = checklist.length;
+    const feitas = checklist.filter(c => Boolean(c.concluida)).length;
+    const pct = Math.round((feitas / total) * 100);
+
+    if (badgeEl) {
+      badgeEl.innerText = `${feitas}/${total} • ${pct}%`;
+      badgeEl.className = pct === 100
+        ? 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200'
+        : 'text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200';
+    }
+
+    listaEl.innerHTML = checklist.map((c, idx) => `
+      <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border ${c.concluida ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-slate-50/40 hover:bg-amber-50/40'} cursor-pointer transition select-none">
+        <span class="flex items-center gap-2 min-w-0">
+          <input
+            type="checkbox"
+            ${c.concluida ? 'checked' : ''}
+            onchange="app.aoAlternarChecklistDetalhe(${idx}, this.checked)"
+            class="rounded text-emerald-600 focus:ring-0 cursor-pointer h-3.5 w-3.5 shrink-0"
+          >
+          <span class="text-xs ${c.concluida ? 'line-through text-slate-400' : 'text-slate-800 font-medium'} break-words">${this.ctrl.escapeHtml(c.titulo)}</span>
+        </span>
+        <span class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${c.concluida ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
+          ${c.concluida ? 'Finalizado' : 'Pendente'}
+        </span>
+      </label>
+    `).join('');
+
+    bloco.classList.remove('hidden');
+  }
+
+  async aoAlternarChecklistDetalhe(idx, checado) {
+    const item = this.detalheItemAtual;
+    if (!item || !Array.isArray(item.checklistPendencia) || !item.checklistPendencia[idx]) return;
+
+    item.checklistPendencia[idx].concluida = Boolean(checado);
+    const total = item.checklistPendencia.length;
+    const feitas = item.checklistPendencia.filter(c => Boolean(c.concluida)).length;
+    const pct = total > 0 ? Math.round((feitas / total) * 100) : 0;
+
+    if (pct === 100) {
+      item.status = 'Concluído';
+    } else if (feitas > 0 && (this.ctrl.normalizarStatus(item.status) === 'Não iniciado' || this.ctrl.normalizarStatus(item.status) === 'Concluído')) {
+      item.status = 'Em Andamento';
+    } else if (feitas === 0 && this.ctrl.normalizarStatus(item.status) === 'Concluído') {
+      item.status = 'Em Andamento';
+    }
+
+    this.ctrl.recalcularProgressoItem(item);
+    this.renderizarChecklistDetalheModal(item);
+
+    const prog = Math.min(100, Math.max(0, parseInt(item.progresso, 10) || 0));
+    this.ctrl._setText('detalheProgressoPct', `${prog}%`);
+    const barraProg = document.getElementById('detalheProgressoBarra');
+    if (barraProg) barraProg.style.width = `${prog}%`;
+    this.ctrl._setText('detalheStatus', this.ctrl.normalizarStatus(item.status));
+
+    this.ctrl.notificarAtualizacaoDados({ evento: 'dados:atualizados', atualizarFiltros: false });
+    await this.ctrl.salvarAtividadeCloud(item.id, { atualizarContador: false });
   }
 
   // ================= MODAL DE EDIÇÃO RÁPIDA DE ETAPA INDIVIDUAL =================

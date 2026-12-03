@@ -73,7 +73,8 @@ class ModaisComponent {
       'popularSelectEtapasDependencia', 'aoMudarTipoDependenciaModalRapida',
       'aoMudarAtividadeDependenciaModalRapida', 'abrirModalEdicaoEtapaIndividual',
       'salvarEdicaoEtapaIndividual', 'filtrarEtapasDetalheModal',
-      'limparFiltrosEtapasDetalhe', 'renderizarEtapasDetalheModal'
+      'limparFiltrosEtapasDetalhe', 'renderizarEtapasDetalheModal',
+      'renderizarChecklistDetalheModal', 'aoAlternarChecklistDetalhe'
     ]);
 
     this._delegar('atividadeForm', [
@@ -87,7 +88,10 @@ class ModaisComponent {
       'atualizarObrigatoriedadeDatasPorStatus', 'alternarAbaForm', 'abrirModalForm',
       'abrirModalEdicao', 'removerEtapaSequencial', 'moverEtapaSequencial',
       'recalcularProgressoPelasEtapas', 'aplicarPesoEtapaAtual', 'fecharModalForm',
-      'salvarItemForm', 'salvarPendenciaForm'
+      'salvarItemForm', 'salvarPendenciaForm',
+      'renderizarChecklistPendenciaForm', 'adicionarItemChecklistPendencia',
+      'aoAlternarItemChecklistPendencia', 'aoAlterarTituloItemChecklistPendencia',
+      'removerItemChecklistPendencia'
     ]);
   }
 

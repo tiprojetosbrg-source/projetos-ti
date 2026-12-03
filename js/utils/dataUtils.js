@@ -80,7 +80,15 @@ const DataUtils = {
     const statusNorm = this.normalizarStatus(item.status);
     if (item && item.tipo === 'Pendência') {
       const concluida = statusNorm === 'Concluído' || Boolean(item.conclusao && String(item.conclusao).trim() !== '');
-      return { progresso: concluida ? 100 : 0, etapa: '' };
+      if (concluida) {
+        return { progresso: 100, etapa: '' };
+      }
+      if (Array.isArray(item.checklistPendencia) && item.checklistPendencia.length > 0) {
+        const total = item.checklistPendencia.length;
+        const feitas = item.checklistPendencia.filter(c => Boolean(c && c.concluida)).length;
+        return { progresso: Math.round((feitas / total) * 100), etapa: '' };
+      }
+      return { progresso: 0, etapa: '' };
     }
 
     if (statusNorm === 'Concluído') {
@@ -155,6 +163,18 @@ const DataUtils = {
       }));
     } else {
       base.etapasCiclo = null;
+    }
+
+    if (Array.isArray(base.checklistPendencia)) {
+      base.checklistPendencia = base.checklistPendencia
+        .map((c, idx) => ({
+          id: c && c.id ? c.id : (Date.now() + idx),
+          titulo: this.sanitizarTextoLegado(c && c.titulo ? c.titulo : '').slice(0, 200),
+          concluida: Boolean(c && c.concluida)
+        }))
+        .filter(c => c.titulo !== '');
+    } else if (isPendencia) {
+      base.checklistPendencia = [];
     }
 
     const { progresso, etapa } = this.calcularProgressoEEtapa(base, etapasConfig);
