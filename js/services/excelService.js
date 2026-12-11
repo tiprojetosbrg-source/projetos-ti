@@ -166,6 +166,7 @@ class ExcelService {
     const linhasAtividades = (dados || []).map(item => ({
       'ID': item.id,
       'Tipo': item.tipo || 'Projeto',
+      'Projeto_Vinculado_ID': item.tipo === 'Pendência' ? (item.projetoId || '') : '',
       'Titulo': item.titulo,
       'Cadeia_Valor': item.macroCadeiaValor || '',
       'Projetos_Frentes': item.cadeiaValor,
@@ -565,6 +566,9 @@ class ExcelService {
       const macroCadeiaValor = String(row.Cadeia_Valor || row['Cadeia de Valor'] || rowDet.Cadeia_Valor || '').trim();
       const tipoBruto = String(row.Tipo || rowDet.Tipo || '').trim();
       const tipo = tipoBruto.toLowerCase().startsWith('pend') ? 'Pendência' : 'Projeto';
+      const projetoId = tipo === 'Pendência'
+        ? String(row.Projeto_Vinculado_ID || row.ProjetoId || rowDet.Projeto_Vinculado_ID || '').trim()
+        : '';
       const area = String(row.Area || row['Área'] || rowDet.Area || '').trim();
       const observacoes = String(row.Observacoes || row['Observações'] || rowDet.Observacoes || '').trim().slice(0, 500);
       const updatedAt = Number(row.Updated_At || rowDet.Updated_At) || Date.now();
@@ -572,6 +576,7 @@ class ExcelService {
       return {
         id: parsedId,
         tipo,
+        projetoId,
         titulo: String(row.Titulo || row.Atividade || row.Nome || row.Descricao || rowDet.Atividade || 'Atividade sem título'),
         macroCadeiaValor: macroCadeiaValor || '',
         cadeiaValor: projetoFrente || 'Engenharia',

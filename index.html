@@ -1481,6 +1481,16 @@
             <span class="text-slate-400 font-medium">Status:</span>
             <strong id="detalheStatus" class="font-semibold text-slate-900">--</strong>
           </span>
+
+          <button
+            type="button"
+            id="detalheProjetoVinculadoBtn"
+            class="hidden text-[11px] bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-md text-emerald-800 shadow-2xs inline-flex items-center gap-1.5 transition cursor-pointer"
+            title="Abrir detalhes do projeto vinculado"
+          >
+            <i class="fa-solid fa-link text-emerald-600 text-[10px]"></i>
+            <span id="detalheProjetoVinculadoTexto">Projeto vinculado</span>
+          </button>
         </div>
 
       </div>
@@ -1549,6 +1559,17 @@
             <i class="fa-solid fa-clipboard-list text-amber-600"></i> Observações da Pendência
           </div>
           <div id="detalheObservacoesTexto" class="text-slate-700 text-xs leading-relaxed whitespace-pre-line break-words">--</div>
+        </div>
+
+        <!-- Bloco de Pendências Vinculadas ao Projeto (exibido quando um Projeto possui pendências associadas) -->
+        <div id="blocoDetalhesPendenciasVinculadas" class="hidden border border-amber-200/90 rounded-xl p-3.5 space-y-2.5 bg-amber-50/20 shadow-2xs">
+          <div class="flex items-center justify-between gap-2 border-b border-amber-100 pb-2">
+            <span class="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+              <i class="fa-solid fa-clipboard-list text-amber-600"></i> Pendências Vinculadas a este Projeto
+            </span>
+            <span id="detalhePendenciasVinculadasBadge" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">0</span>
+          </div>
+          <div id="detalhePendenciasVinculadasLista" class="space-y-1.5"></div>
         </div>
 
         <!-- Bloco das Etapas Dinâmicas -->
@@ -1683,26 +1704,35 @@
       </div>
 
       <!-- Abas: Projetos vs Pendências -->
-      <div class="px-5 pt-2.5 bg-slate-50/60 border-b border-slate-200 flex items-center gap-2 shrink-0">
-        <input type="hidden" id="inputId" value="101">
-        <button
-          type="button"
-          id="tabFormProjetos"
-          onclick="app.alternarAbaForm('projeto')"
-          class="px-3.5 py-2 text-xs font-semibold border-b-2 border-emerald-600 text-emerald-700 flex items-center gap-1.5 transition cursor-pointer"
-        >
-          <i class="fa-solid fa-diagram-project text-[11px]"></i>
-          <span>Projetos</span>
-        </button>
-        <button
-          type="button"
-          id="tabFormPendencias"
-          onclick="app.alternarAbaForm('pendencia')"
-          class="px-3.5 py-2 text-xs font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition cursor-pointer"
-        >
-          <i class="fa-solid fa-clipboard-list text-[11px]"></i>
-          <span>Pendências</span>
-        </button>
+      <div class="px-5 pt-2.5 bg-slate-50/60 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+        <div class="flex items-center gap-2">
+          <input type="hidden" id="inputId" value="101">
+          <input type="hidden" id="inputPendId" value="">
+          <button
+            type="button"
+            id="tabFormProjetos"
+            onclick="app.alternarAbaForm('projeto')"
+            class="px-3.5 py-2 text-xs font-semibold border-b-2 border-emerald-600 text-emerald-700 flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <i class="fa-solid fa-diagram-project text-[11px]"></i>
+            <span>Projetos</span>
+            <span id="badgeTabProjetoId" class="hidden text-[10px] font-mono px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-200"></span>
+          </button>
+          <button
+            type="button"
+            id="tabFormPendencias"
+            onclick="app.alternarAbaForm('pendencia')"
+            class="px-3.5 py-2 text-xs font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <i class="fa-solid fa-clipboard-list text-[11px]"></i>
+            <span>Pendências</span>
+            <span id="badgeTabPendenciasCount" class="hidden text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-200">0</span>
+          </button>
+        </div>
+        <span id="badgeVinculoModalHeader" class="hidden mb-1.5 text-[10px] text-slate-500 bg-white border border-slate-200 px-2.5 py-1 rounded-lg items-center gap-1.5">
+          <i class="fa-solid fa-link text-amber-600"></i>
+          <span id="textoVinculoModalHeader"></span>
+        </span>
       </div>
 
       <!-- Formulário da Aba 1: Projetos -->
@@ -1972,7 +2002,58 @@
         class="hidden flex-col flex-1 overflow-hidden min-h-0"
       >
         <div class="p-5 sm:p-6 space-y-4 text-xs overflow-y-auto flex-1">
-          
+
+          <!-- Painel de Amarração entre Projeto e Pendências (Registros Independentes) -->
+          <div id="painelVinculoProjetoPendencia" class="bg-amber-50/60 border border-amber-200/90 rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-amber-900 font-semibold text-xs">
+                <i class="fa-solid fa-link text-amber-600"></i>
+                <span>Projeto Associado (Referência)</span>
+              </div>
+              <span id="badgeModoPendenciaForm" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-white border border-amber-300 text-amber-800">
+                Nova Pendência
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <div class="sm:col-span-9">
+                <select
+                  id="inputPendProjetoId"
+                  onchange="app.aoAlterarProjetoVinculadoPendencia(this.value)"
+                  class="w-full px-3 py-1.5 border border-amber-300/80 rounded-lg outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 bg-white text-slate-800 cursor-pointer text-xs font-medium shadow-2xs transition"
+                >
+                  <option value="">Sem vínculo direto a um projeto específico</option>
+                </select>
+              </div>
+              <div class="sm:col-span-3 flex justify-end">
+                <button
+                  type="button"
+                  id="btnPrepararNovaPendenciaVinculada"
+                  onclick="app.prepararNovaPendenciaVinculada()"
+                  class="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] transition flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 cursor-pointer"
+                  title="Limpa os campos abaixo para cadastrar uma nova pendência vinculada a este projeto"
+                >
+                  <i class="fa-solid fa-plus text-[10px]"></i>
+                  <span>Nova Pendência</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Lista de Pendências já vinculadas ao Projeto selecionado -->
+            <div id="wrapListaPendenciasVinculadas" class="hidden pt-2 border-t border-amber-200/70 space-y-1.5">
+              <div class="text-[10px] font-semibold text-amber-900/80 uppercase tracking-wide flex items-center justify-between">
+                <span>Pendências registradas neste projeto (clique para visualizar/editar):</span>
+                <span id="contadorListaPendenciasVinculadas" class="font-mono text-amber-800">0</span>
+              </div>
+              <div id="listaPendenciasVinculadasProjeto" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <div class="text-[10px] text-slate-600 flex items-center gap-1.5 pt-0.5">
+              <i class="fa-solid fa-shield-halved text-emerald-600 shrink-0"></i>
+              <span>Registro independente: salvar esta pendência <strong>não altera o projeto nem suas etapas</strong> (e salvar o projeto não altera a pendência).</span>
+            </div>
+          </div>
+
           <!-- Título -->
           <div>
             <label for="inputPendTitulo" class="block text-slate-700 font-semibold mb-1.5">Título</label>
@@ -2133,7 +2214,7 @@
           </button>
           <button type="submit" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold transition flex items-center gap-2 shadow-2xs text-xs active:scale-95">
             <i class="fa-solid fa-floppy-disk text-xs"></i>
-            <span>Salvar Pendência</span>
+            <span id="btnTextoSalvarPendencia">Salvar Pendência</span>
           </button>
         </div>
       </form>

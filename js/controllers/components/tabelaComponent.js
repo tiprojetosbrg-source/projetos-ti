@@ -883,6 +883,11 @@ class TabelaComponent {
     itens.forEach(item => {
       const idStr = String(item.id).trim();
       const isExpandido = this.atividadesExpandidasTabela.has(idStr);
+      const isPendencia = item.tipo === 'Pendência';
+      const pendenciasVinculadasCount = !isPendencia
+        ? (this.ctrl.bancoDados || []).filter(x => x.tipo === 'Pendência' && String(x.projetoId || '').trim() === idStr).length
+        : 0;
+      const projVinculadoId = isPendencia ? String(item.projetoId || '').trim() : '';
 
       const etapas = (item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
         ? item.etapasCiclo
@@ -921,8 +926,10 @@ class TabelaComponent {
           </td>
           <td class="py-2 px-2 min-w-0">
             <div class="font-medium text-slate-900 truncate text-xs flex items-center gap-1.5" title="${this.ctrl.escapeHtml(item.titulo)}">
-              ${item.tipo === 'Pendência' ? '<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold shrink-0">Pendência</span>' : ''}
+              ${isPendencia ? '<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold shrink-0">Pendência</span>' : ''}
+              ${projVinculadoId ? `<button type="button" onclick="app.abrirModalDetalhesId('${this.ctrl.escapeAttrJs(projVinculadoId)}')" class="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-mono font-semibold shrink-0 transition cursor-pointer" title="Ver projeto vinculado #${this.ctrl.escapeHtml(projVinculadoId)}"><i class="fa-solid fa-link text-[8px] mr-0.5"></i>#${this.ctrl.escapeHtml(projVinculadoId)}</button>` : ''}
               <span class="truncate">${this.ctrl.escapeHtml(item.titulo)}</span>
+              ${pendenciasVinculadasCount > 0 ? `<button type="button" onclick="app.abrirModalDetalhesId('${this.ctrl.escapeAttrJs(item.id)}')" class="px-1.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[9px] font-semibold shrink-0 transition cursor-pointer" title="Este projeto possui ${pendenciasVinculadasCount} pendência(s) vinculada(s)"><i class="fa-solid fa-clipboard-list text-[8px] mr-0.5"></i>${pendenciasVinculadasCount} pend.</button>` : ''}
             </div>
           </td>
           <td class="py-2 px-1.5 truncate">

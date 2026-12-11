@@ -133,6 +133,7 @@ const DataUtils = {
     const tipoRaw = this.sanitizarTextoLegado(base.tipo || '');
     base.tipo = tipoRaw.toLowerCase().startsWith('pend') ? 'Pendência' : 'Projeto';
     const isPendencia = base.tipo === 'Pendência';
+    base.projetoId = isPendencia ? this.normalizarId(base.projetoId || '') : '';
     base.titulo = this.sanitizarTextoLegado(base.titulo || 'Atividade sem título');
     base.macroCadeiaValor = this.sanitizarTextoLegado(base.macroCadeiaValor || '');
     base.cadeiaValor = this.sanitizarTextoLegado(base.cadeiaValor || 'Engenharia');

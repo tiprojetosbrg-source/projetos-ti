@@ -45,6 +45,7 @@ class DetalhesModalComponent {
     }
 
     this.renderizarChecklistDetalheModal(item);
+    this.renderizarVinculosProjetoPendenciaDetalhe(item);
 
     const blocoEtapas = document.getElementById('blocoDetalhesEtapas');
     if (blocoEtapas) blocoEtapas.classList.toggle('hidden', isPendencia);
@@ -110,6 +111,82 @@ class DetalhesModalComponent {
     this.detalheItemAtual = null;
     this.etapasDetalhesOriginais = [];
     document.getElementById('modalDetalhesId')?.classList.add('hidden');
+  }
+
+  renderizarVinculosProjetoPendenciaDetalhe(item = this.detalheItemAtual) {
+    const normalizar = v => (window.DataUtils ? window.DataUtils.normalizarId(v) : String(v || '').trim());
+    const isPendencia = item && item.tipo === 'Pendência';
+    const btnProjVinc = document.getElementById('detalheProjetoVinculadoBtn');
+    const txtProjVinc = document.getElementById('detalheProjetoVinculadoTexto');
+    const blocoPendVinc = document.getElementById('blocoDetalhesPendenciasVinculadas');
+    const listaPendVinc = document.getElementById('detalhePendenciasVinculadasLista');
+    const badgePendVinc = document.getElementById('detalhePendenciasVinculadasBadge');
+
+    if (btnProjVinc) {
+      const projId = isPendencia ? normalizar(item.projetoId || '') : '';
+      const projRef = projId
+        ? (this.ctrl.bancoDados || []).find(x => normalizar(x.id) === projId && x.tipo !== 'Pendência')
+        : null;
+      if (projRef) {
+        btnProjVinc.classList.remove('hidden');
+        if (txtProjVinc) txtProjVinc.innerText = `Projeto #${projRef.id} — ${projRef.titulo}`;
+        btnProjVinc.onclick = () => this.abrirModalDetalhesId(projRef.id);
+      } else {
+        btnProjVinc.classList.add('hidden');
+        btnProjVinc.onclick = null;
+      }
+    }
+
+    if (blocoPendVinc && listaPendVinc) {
+      if (isPendencia || !item) {
+        blocoPendVinc.classList.add('hidden');
+        listaPendVinc.innerHTML = '';
+        return;
+      }
+      const idProj = normalizar(item.id);
+      const pendencias = (this.ctrl.bancoDados || []).filter(
+        x => x.tipo === 'Pendência' && normalizar(x.projetoId || '') === idProj
+      );
+      if (pendencias.length === 0) {
+        blocoPendVinc.classList.add('hidden');
+        listaPendVinc.innerHTML = '';
+        return;
+      }
+      if (badgePendVinc) {
+        badgePendVinc.innerText = `${pendencias.length} ${pendencias.length === 1 ? 'pendência' : 'pendências'}`;
+      }
+      listaPendVinc.innerHTML = pendencias.map(p => {
+        const pId = normalizar(p.id);
+        const statusNorm = this.ctrl.normalizarStatus(p.status);
+        const prog = Math.min(100, Math.max(0, parseInt(p.progresso, 10) || 0));
+        return `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-amber-200/80 bg-white hover:bg-amber-50/50 transition">
+            <button
+              type="button"
+              onclick="app.abrirModalDetalhesId('${this.ctrl.escapeAttrJs(pId)}')"
+              class="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+              title="Abrir detalhes da pendência #${this.ctrl.escapeHtml(pId)}"
+            >
+              <span class="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 shrink-0">#${this.ctrl.escapeHtml(pId)}</span>
+              <span class="text-xs font-semibold text-slate-800 truncate">${this.ctrl.escapeHtml(p.titulo)}</span>
+            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-[10px] text-slate-500 font-medium">${this.ctrl.escapeHtml(statusNorm)}</span>
+              <span class="font-mono text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">${prog}%</span>
+              <button
+                type="button"
+                onclick="app.fecharModalDetalhesId(); app.abrirModalEdicao('${this.ctrl.escapeAttrJs(pId)}')"
+                class="text-slate-400 hover:text-emerald-700 p-1 rounded hover:bg-emerald-50 transition cursor-pointer"
+                title="Editar pendência #${this.ctrl.escapeHtml(pId)}"
+              >
+                <i class="fa-solid fa-pen text-[10px]"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      blocoPendVinc.classList.remove('hidden');
+    }
   }
 
   renderizarChecklistDetalheModal(item = this.detalheItemAtual) {

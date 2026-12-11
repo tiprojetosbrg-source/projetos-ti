@@ -384,7 +384,10 @@ class AppController {
     } catch (err) {
       console.error('Erro ao salvar no Firebase:', err);
       this.atualizarBadgeConexaoFirebase(this.firebaseService?.usuarioAtual, false);
-      this.exibirToast('Erro ao salvar no Firebase. Verifique sua conexão ou permissões.', 'erro');
+      const msgErro = (err && (err.code === 'BLOQUEIO_INTEGRIDADE' || err.code === 'ID_JA_EXISTE') && err.message)
+        ? err.message
+        : 'Erro ao salvar no Firebase. Verifique sua conexão ou permissões.';
+      this.exibirToast(msgErro, 'erro');
       return false;
     } finally {
       this._savingCount = Math.max(0, this._savingCount - 1);
@@ -966,7 +969,8 @@ class AppController {
       'aoAlterarTipoDependenciaEtapaForm', 'aoAlterarAtividadeDependenciaEtapaForm', 'aoAlterarEtapaDependenciaEtapaForm',
       'adicionarNovaEtapaSequencial', 'abrirModalForm', 'abrirModalEdicao',
       'removerEtapaSequencial', 'moverEtapaSequencial', 'recalcularProgressoPelasEtapas',
-      'aplicarPesoEtapaAtual', 'fecharModalForm', 'alternarAbaForm',
+      'aplicarPesoEtapaAtual', 'fecharModalForm', 'alternarAbaForm', 'iniciarNovaPendenciaDoProjeto',
+      'selecionarPendenciaVinculada', 'prepararNovaPendenciaVinculada', 'aoAlterarProjetoVinculadoPendencia',
       'salvarItemForm', 'salvarPendenciaForm',
       'renderizarChecklistPendenciaForm', 'adicionarItemChecklistPendencia',
       'aoAlternarItemChecklistPendencia', 'aoAlterarTituloItemChecklistPendencia',

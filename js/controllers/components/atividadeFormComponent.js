@@ -2,11 +2,49 @@
 class AtividadeFormComponent {
   constructor(controller) {
     this.ctrl = controller;
-    this.editandoId = null;
-    this.idSugeridoAutomatico = null;
+    // IDs 100% independentes por aba: Projeto e Pendência nunca compartilham o mesmo ID
+    this.projetoEditandoId = null;
+    this.pendenciaEditandoId = null;
+    this.projetoVinculadoId = null;
+    this.idSugeridoProjeto = null;
+    this.idSugeridoPendencia = null;
+    this._salvandoForm = false;
     this.etapasFormAtual = [];
     this.checklistPendenciaFormAtual = [];
     this.abaFormAtiva = 'projeto';
+  }
+
+  // Ponte retrocompatível para código externo que consulte editandoId
+  get editandoId() {
+    return this.abaFormAtiva === 'pendencia' ? this.pendenciaEditandoId : this.projetoEditandoId;
+  }
+
+  set editandoId(val) {
+    if (this.abaFormAtiva === 'pendencia') {
+      this.pendenciaEditandoId = val;
+    } else {
+      this.projetoEditandoId = val;
+    }
+  }
+
+  _normalizarId(id) {
+    return window.DataUtils ? window.DataUtils.normalizarId(id) : String(id || '').trim();
+  }
+
+  _obterProjetoPorId(id) {
+    const idNorm = this._normalizarId(id);
+    if (!idNorm) return null;
+    return (this.ctrl.bancoDados || []).find(
+      x => this._normalizarId(x.id) === idNorm && x.tipo !== 'Pendência'
+    ) || null;
+  }
+
+  _obterPendenciasVinculadas(projetoId) {
+    const idNorm = this._normalizarId(projetoId);
+    if (!idNorm) return [];
+    return (this.ctrl.bancoDados || []).filter(
+      x => x.tipo === 'Pendência' && this._normalizarId(x.projetoId) === idNorm
+    );
   }
 
   _gerarOpcoesSubetapas(valorSelecionado = '') {
@@ -19,7 +57,9 @@ class AtividadeFormComponent {
     if (!modal || modal.classList.contains('hidden')) return;
     try {
       const rascunho = {
-        editandoId: this.editandoId,
+        projetoEditandoId: this.projetoEditandoId,
+        pendenciaEditandoId: this.pendenciaEditandoId,
+        projetoVinculadoId: this.projetoVinculadoId,
         abaFormAtiva: this.abaFormAtiva || 'projeto',
         modalAberto: true,
         timestamp: Date.now(),
@@ -43,6 +83,8 @@ class AtividadeFormComponent {
           etapasFormAtual: this.etapasFormAtual
         },
         dadosPendencia: {
+          id: document.getElementById('inputPendId')?.value || '',
+          projetoId: document.getElementById('inputPendProjetoId')?.value || this.projetoVinculadoId || '',
           titulo: document.getElementById('inputPendTitulo')?.value || '',
           macroCadeiaValor: document.getElementById('inputPendMacroCadeiaValor')?.value || '',
           cadeiaValor: document.getElementById('inputPendCadeiaValor')?.value || '',
@@ -72,7 +114,29 @@ class AtividadeFormComponent {
     try {
       const rascunho = window.StorageUtils ? window.StorageUtils.getSessionJson(window.STORAGE_KEYS.FORM_RASCUNHO, null) : JSON.parse(sessionStorage.getItem('brg_formulario_rascunho') || 'null');
       if (!rascunho || !rascunho.modalAberto || !rascunho.dados) return;
-      this.editandoId = rascunho.editandoId ? String(rascunho.editandoId).trim() : null;
+
+      this.projetoEditandoId = rascunho.projetoEditandoId ? this._normalizarId(rascunho.projetoEditandoId) : null;
+      this.pendenciaEditandoId = rascunho.pendenciaEditandoId ? this._normalizarId(rascunho.pendenciaEditandoId) : null;
+      this.projetoVinculadoId = rascunho.projetoVinculadoId ? this._normalizarId(rascunho.projetoVinculadoId) : null;
+
+      // Retrocompatibilidade com rascunhos salvos antes da separação de IDs
+      if (!this.projetoEditandoId && !this.pendenciaEditandoId && rascunho.editandoId) {
+        const legacyId = this._normalizarId(rascunho.editandoId);
+        const itemLegado = (this.ctrl.bancoDados || []).find(x => this._normalizarId(x.id) === legacyId);
+        if (itemLegado && itemLegado.tipo === 'Pendência') {
+          this.pendenciaEditandoId = legacyId;
+          this.projetoVinculadoId = itemLegado.projetoId ? this._normalizarId(itemLegado.projetoId) : null;
+        } else {
+          this.projetoEditandoId = legacyId;
+          this.projetoVinculadoId = legacyId;
+        }
+      }
+
+      // Garante que projetoEditandoId e pendenciaEditandoId jamais apontem para o mesmo ID
+      if (this.projetoEditandoId && this.pendenciaEditandoId && this.projetoEditandoId === this.pendenciaEditandoId) {
+        this.pendenciaEditandoId = null;
+      }
+
       this.ctrl.atualizarListasDeFiltro();
       this.ctrl._setValue('inputId', rascunho.dados.id);
       this.ctrl._setValue('inputTitulo', rascunho.dados.titulo);
@@ -94,9 +158,12 @@ class AtividadeFormComponent {
       this.etapasFormAtual = Array.isArray(rascunho.dados.etapasFormAtual) && rascunho.dados.etapasFormAtual.length > 0
         ? rascunho.dados.etapasFormAtual
         : [];
-      this.renderizarEtapasForm();
+      if (this.projetoEditandoId || !this.pendenciaEditandoId) {
+        this.renderizarEtapasForm();
+      }
 
       if (rascunho.dadosPendencia) {
+        this.ctrl._setValue('inputPendId', rascunho.dadosPendencia.id || this.pendenciaEditandoId || '');
         this.ctrl._setValue('inputPendTitulo', rascunho.dadosPendencia.titulo || '');
         this.ctrl._setValue('inputPendMacroCadeiaValor', rascunho.dadosPendencia.macroCadeiaValor || '');
         this.ctrl._setValue('inputPendCadeiaValor', rascunho.dadosPendencia.cadeiaValor || '');
@@ -113,11 +180,10 @@ class AtividadeFormComponent {
         this.renderizarChecklistPendenciaForm();
       }
 
-      this.alternarAbaForm(rascunho.abaFormAtiva === 'pendencia' ? 'pendencia' : 'projeto', false);
-      const tituloModal = this.editandoId
-        ? `Editar Atividade (${this.editandoId}) (Rascunho)`
-        : 'Cadastrar Atividade (Rascunho)';
-      this.ctrl._setText('modalTitulo', tituloModal);
+      const abaRestaurada = rascunho.abaFormAtiva === 'pendencia' ? 'pendencia' : 'projeto';
+      this.alternarAbaForm(abaRestaurada, false);
+      this._renderizarPainelVinculoPendencia();
+      this._atualizarTituloModal();
       document.getElementById('modalFormulario')?.classList.remove('hidden');
       this.ctrl.exibirToast('Rascunho em edição restaurado após atualização da página.', 'info');
     } catch (e) {
@@ -571,7 +637,289 @@ class AtividadeFormComponent {
     if (inputPrazo) inputPrazo.required = !isBacklog;
   }
   
+  _popularSelectProjetosVinculados(valorSelecionado = '') {
+    const sel = document.getElementById('inputPendProjetoId');
+    if (!sel) return;
+    const alvo = this._normalizarId(valorSelecionado);
+    const projetos = (this.ctrl.bancoDados || []).filter(x => x.tipo !== 'Pendência');
+
+    let html = '<option value="">Sem vínculo direto a um projeto específico</option>';
+    html += projetos.map(p => {
+      const pId = this._normalizarId(p.id);
+      const frente = p.cadeiaValor ? ` (${p.cadeiaValor})` : '';
+      return `<option value="${this.ctrl.escapeHtml(pId)}">#${this.ctrl.escapeHtml(pId)} — ${this.ctrl.escapeHtml(p.titulo || 'Projeto sem título')}${this.ctrl.escapeHtml(frente)}</option>`;
+    }).join('');
+
+    sel.innerHTML = html;
+    if (alvo && projetos.some(p => this._normalizarId(p.id) === alvo)) {
+      sel.value = alvo;
+    } else {
+      sel.value = '';
+    }
+  }
+
+  _atualizarTituloModal() {
+    if (this.abaFormAtiva === 'pendencia') {
+      if (this.pendenciaEditandoId) {
+        this.ctrl._setText('modalTitulo', `Editar Pendência (${this.pendenciaEditandoId})`);
+      } else if (this.projetoVinculadoId) {
+        this.ctrl._setText('modalTitulo', `Nova Pendência — Projeto #${this.projetoVinculadoId}`);
+      } else {
+        this.ctrl._setText('modalTitulo', 'Cadastrar Pendência');
+      }
+    } else {
+      if (this.projetoEditandoId) {
+        this.ctrl._setText('modalTitulo', `Editar Projeto (${this.projetoEditandoId})`);
+      } else {
+        this.ctrl._setText('modalTitulo', 'Cadastrar Atividade');
+      }
+    }
+  }
+
+  _renderizarPainelVinculoPendencia() {
+    const projId = this._normalizarId(this.projetoVinculadoId || '');
+    const projRef = projId ? this._obterProjetoPorId(projId) : null;
+    const pendenciasVinculadas = projId ? this._obterPendenciasVinculadas(projId) : [];
+
+    this._popularSelectProjetosVinculados(projId);
+
+    // Badges nas abas e cabeçalho
+    const badgeProjTab = document.getElementById('badgeTabProjetoId');
+    if (badgeProjTab) {
+      const idProjExibir = this.projetoEditandoId || '';
+      badgeProjTab.innerText = idProjExibir ? `#${idProjExibir}` : '';
+      badgeProjTab.classList.toggle('hidden', !idProjExibir);
+    }
+
+    const badgePendTab = document.getElementById('badgeTabPendenciasCount');
+    if (badgePendTab) {
+      const qtd = pendenciasVinculadas.length;
+      badgePendTab.innerText = String(qtd);
+      badgePendTab.classList.toggle('hidden', qtd === 0);
+    }
+
+    const badgeVinculoHeader = document.getElementById('badgeVinculoModalHeader');
+    const textoVinculoHeader = document.getElementById('textoVinculoModalHeader');
+    if (badgeVinculoHeader && textoVinculoHeader) {
+      const temVinculo = Boolean(projRef);
+      badgeVinculoHeader.classList.toggle('hidden', !temVinculo);
+      badgeVinculoHeader.classList.toggle('inline-flex', temVinculo);
+      if (temVinculo) {
+        const qtd = pendenciasVinculadas.length;
+        const labelQtd = qtd === 1 ? '1 pendência' : `${qtd} pendências`;
+        textoVinculoHeader.innerText = `Projeto #${projRef.id} ↔ ${labelQtd}`;
+      }
+    }
+
+    // Modo da aba Pendência (Nova vs Editando)
+    const badgeModo = document.getElementById('badgeModoPendenciaForm');
+    if (badgeModo) {
+      if (this.pendenciaEditandoId) {
+        badgeModo.innerText = `Editando Pendência #${this.pendenciaEditandoId}`;
+        badgeModo.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900';
+      } else {
+        badgeModo.innerText = 'Nova Pendência';
+        badgeModo.className = 'text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800';
+      }
+    }
+
+    const btnTextoSalvar = document.getElementById('btnTextoSalvarPendencia');
+    if (btnTextoSalvar) {
+      btnTextoSalvar.innerText = this.pendenciaEditandoId
+        ? `Atualizar Pendência (#${this.pendenciaEditandoId})`
+        : 'Salvar Nova Pendência';
+    }
+
+    // Lista clicável de pendências vinculadas ao Projeto
+    const wrapLista = document.getElementById('wrapListaPendenciasVinculadas');
+    const containerLista = document.getElementById('listaPendenciasVinculadasProjeto');
+    const contadorLista = document.getElementById('contadorListaPendenciasVinculadas');
+    if (wrapLista && containerLista) {
+      if (!projId || pendenciasVinculadas.length === 0) {
+        wrapLista.classList.add('hidden');
+        containerLista.innerHTML = '';
+      } else {
+        wrapLista.classList.remove('hidden');
+        if (contadorLista) contadorLista.innerText = String(pendenciasVinculadas.length);
+        const ativaId = this._normalizarId(this.pendenciaEditandoId || '');
+        containerLista.innerHTML = pendenciasVinculadas.map(p => {
+          const pId = this._normalizarId(p.id);
+          const isAtiva = ativaId !== '' && pId === ativaId;
+          const statusNorm = this.ctrl.normalizarStatus(p.status);
+          const isConc = statusNorm === 'Concluído';
+          const cls = isAtiva
+            ? 'bg-amber-600 text-white border-amber-700 font-semibold shadow-xs'
+            : (isConc
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                : 'bg-white text-slate-700 border-amber-200 hover:bg-amber-100/70');
+          return `
+            <button
+              type="button"
+              onclick="app.selecionarPendenciaVinculada('${this.ctrl.escapeAttrJs(pId)}')"
+              class="px-2.5 py-1 rounded-lg border text-[11px] inline-flex items-center gap-1.5 transition cursor-pointer max-w-full ${cls}"
+              title="${this.ctrl.escapeHtml(p.titulo)} — ${this.ctrl.escapeHtml(statusNorm)} (${p.progresso || 0}%)"
+            >
+              <span class="font-mono text-[10px] opacity-85">#${this.ctrl.escapeHtml(pId)}</span>
+              <span class="truncate max-w-[200px]">${this.ctrl.escapeHtml(p.titulo)}</span>
+              <span class="font-mono text-[9px] px-1 rounded ${isAtiva ? 'bg-amber-700/80 text-amber-50' : 'bg-slate-100 text-slate-600'}">${p.progresso || 0}%</span>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+  }
+
+  _carregarDadosProjetoNoForm(item) {
+    if (!item) return;
+    const idNorm = this._normalizarId(item.id);
+    this.ctrl.recalcularProgressoItem(item);
+    this.projetoEditandoId = idNorm;
+    this.idSugeridoProjeto = null;
+
+    const macroPadrao = (this.ctrl.configuracoes.listaCadeiaValor && this.ctrl.configuracoes.listaCadeiaValor[0]) || '';
+    const normalizarData = (val) => window.DataUtils ? window.DataUtils.normalizarDataFimMes(val, '') : val;
+
+    this.ctrl._setValue('inputId', item.id);
+    this.ctrl._setValue('inputTitulo', item.titulo);
+    this._selecionarValorComFallback('inputMacroCadeiaValor', item.macroCadeiaValor, macroPadrao);
+    this._selecionarValorComFallback('inputCadeiaValor', item.cadeiaValor, '');
+    this._selecionarValorComFallback('inputArea', item.area, '');
+    this._selecionarValorComFallback('inputEquipe', item.equipe, (this.ctrl.configuracoes.equipes && this.ctrl.configuracoes.equipes[0]) || '');
+    this._selecionarValorComFallback('inputPrioridade', item.prioridade, 'P1 - Alta');
+    this._selecionarValorComFallback('inputStatus', this.ctrl.normalizarStatus(item.status), 'Não iniciado');
+    this.atualizarObrigatoriedadeDatasPorStatus();
+    this.ctrl._setValue('inputResponsavel', item.responsavel);
+    this.ctrl._setValue('inputLiderProtheus', item.liderTechProtheus || '');
+    this.ctrl._setValue('inputLiderWebtrade', item.liderTechWebtrade || '');
+    this.ctrl._setValue('inputDesenvolvedor', item.desenvolvedor || '');
+
+    this.ctrl._setValue('inputPrazoInicio', normalizarData(item.prazoInicio || item.etapaInicio || ''));
+    this.ctrl._setValue('inputPrazo', normalizarData(item.prazo || ''));
+    this.ctrl._setValue('inputConclusao', normalizarData(item.conclusao || ''));
+    this.ctrl._setValue('inputProgresso', item.progresso);
+
+    if (item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0) {
+      this.etapasFormAtual = JSON.parse(JSON.stringify(item.etapasCiclo)).map(et => ({
+        ...et,
+        titulo: et.titulo || '',
+        prioridade: et.prioridade || '',
+        responsavel: et.responsavel || '',
+        dataInicio: et.dataInicio || et.dataProgramada || ''
+      }));
+    } else {
+      this.etapasFormAtual = [{
+        id: Date.now(),
+        titulo: '',
+        nome: item.etapa || (this.ctrl.configuracoes.etapas?.[0]?.nome || 'Dev'),
+        prioridade: '',
+        responsavel: item.responsavel || '',
+        dataInicio: item.dataInicio || item.etapaInicio || '',
+        dataProgramada: item.etapaInicio || '',
+        dataEntrega: item.etapaFim || '',
+        concluida: Boolean(item.etapaFim || this.ctrl.normalizarStatus(item.status) === 'Concluído'),
+        obs: item.etapaObs || ''
+      }];
+    }
+    this.renderizarEtapasForm();
+  }
+
+  _carregarDadosPendenciaNoForm(pendItem) {
+    if (!pendItem) return;
+    const idNorm = this._normalizarId(pendItem.id);
+    this.ctrl.recalcularProgressoItem(pendItem);
+    this.pendenciaEditandoId = idNorm;
+    this.idSugeridoPendencia = null;
+
+    const macroPadrao = (this.ctrl.configuracoes.listaCadeiaValor && this.ctrl.configuracoes.listaCadeiaValor[0]) || '';
+    const normalizarData = (val) => window.DataUtils ? window.DataUtils.normalizarDataFimMes(val, '') : val;
+
+    this.ctrl._setValue('inputPendId', pendItem.id);
+    this.ctrl._setValue('inputPendTitulo', pendItem.titulo || '');
+    this._selecionarValorComFallback('inputPendMacroCadeiaValor', pendItem.macroCadeiaValor, macroPadrao);
+    this._selecionarValorComFallback('inputPendCadeiaValor', pendItem.cadeiaValor, '');
+    this._selecionarValorComFallback('inputPendArea', pendItem.area, '');
+    this._selecionarValorComFallback('inputPendStatus', this.ctrl.normalizarStatus(pendItem.status), 'Não iniciado');
+    this.ctrl._setValue('inputPendResponsavel', pendItem.responsavel || '');
+    this._selecionarValorComFallback('inputPendPrioridade', pendItem.prioridade, 'P1 - Alta');
+    this.ctrl._setValue('inputPendDataProgramada', normalizarData(pendItem.prazo || ''));
+    this.ctrl._setValue('inputPendDataFinal', normalizarData(pendItem.conclusao || ''));
+    this.ctrl._setValue('inputPendObservacoes', pendItem.observacoes || '');
+    this.ctrl._setValue('inputNovoItemChecklistPend', '');
+    this.checklistPendenciaFormAtual = Array.isArray(pendItem.checklistPendencia)
+      ? JSON.parse(JSON.stringify(pendItem.checklistPendencia)).map((c, idx) => ({
+          id: c.id || (Date.now() + idx),
+          titulo: c.titulo || '',
+          concluida: Boolean(c.concluida)
+        }))
+      : [];
+    this.renderizarChecklistPendenciaForm();
+  }
+
+  _resetarCamposPendenciaForm(projetoReferencia = null) {
+    const hojeISO = window.DataUtils ? window.DataUtils.obterDataHojeISO() : new Date().toISOString().slice(0, 10);
+    const macroPadrao = (this.ctrl.configuracoes.listaCadeiaValor && this.ctrl.configuracoes.listaCadeiaValor[0]) || 'Operações';
+    const frentePadrao = (this.ctrl.configuracoes.cadeiasValor && this.ctrl.configuracoes.cadeiasValor[0]) || '';
+    const prioPadrao = (this.ctrl.configuracoes.prioridades && this.ctrl.configuracoes.prioridades.includes('P1 - Alta'))
+      ? 'P1 - Alta'
+      : ((this.ctrl.configuracoes.prioridades && this.ctrl.configuracoes.prioridades[0]) || 'P1 - Alta');
+
+    this.pendenciaEditandoId = null;
+    const novoIdPend = this.ctrl.gerarProximoId();
+    this.idSugeridoPendencia = novoIdPend;
+
+    this.ctrl._setValue('inputPendId', novoIdPend);
+    this.ctrl._setValue('inputPendTitulo', '');
+    this._selecionarValorComFallback('inputPendMacroCadeiaValor', projetoReferencia?.macroCadeiaValor || macroPadrao, macroPadrao);
+    this._selecionarValorComFallback('inputPendCadeiaValor', projetoReferencia?.cadeiaValor || frentePadrao, frentePadrao);
+    this._selecionarValorComFallback('inputPendArea', projetoReferencia?.area || '', '');
+    this._selecionarValorComFallback('inputPendStatus', 'Não iniciado', 'Não iniciado');
+    this.ctrl._setValue('inputPendResponsavel', '');
+    this._selecionarValorComFallback('inputPendPrioridade', projetoReferencia?.prioridade || prioPadrao, prioPadrao);
+    this.ctrl._setValue('inputPendDataProgramada', hojeISO);
+    this.ctrl._setValue('inputPendDataFinal', '');
+    this.ctrl._setValue('inputPendObservacoes', '');
+    this.ctrl._setValue('inputNovoItemChecklistPend', '');
+    this.checklistPendenciaFormAtual = [];
+    this.renderizarChecklistPendenciaForm();
+  }
+
+  _atualizarEstadoAbasModal() {
+    const tabProj = document.getElementById('tabFormProjetos');
+    const tabPend = document.getElementById('tabFormPendencias');
+
+    // Aba Projetos só fica bloqueada se estivermos editando uma Pendência AVULSA (sem projeto vinculado)
+    const bloquearAbaProjeto = Boolean(this.pendenciaEditandoId && !this.projetoEditandoId);
+
+    if (tabProj) {
+      tabProj.disabled = bloquearAbaProjeto;
+      tabProj.classList.toggle('opacity-45', bloquearAbaProjeto);
+      tabProj.classList.toggle('cursor-not-allowed', bloquearAbaProjeto);
+      tabProj.classList.toggle('cursor-pointer', !bloquearAbaProjeto);
+      tabProj.title = bloquearAbaProjeto
+        ? 'Esta pendência não possui projeto associado. Vincule um projeto no campo "Projeto Associado" para visualizá-lo aqui.'
+        : 'Visualizar / editar dados e etapas do Projeto';
+    }
+
+    if (tabPend) {
+      tabPend.disabled = false;
+      tabPend.classList.remove('opacity-45', 'cursor-not-allowed');
+      tabPend.classList.add('cursor-pointer');
+      tabPend.title = this.projetoEditandoId
+        ? `Visualizar ou registrar pendências vinculadas ao Projeto #${this.projetoEditandoId} (sem alterar o projeto)`
+        : 'Cadastrar ou editar Pendência';
+    }
+  }
+
   alternarAbaForm(aba = 'projeto', salvarRascunho = true) {
+    // Impede abrir aba Projetos apenas ao editar uma Pendência avulsa sem projeto vinculado
+    if (aba === 'projeto' && this.pendenciaEditandoId && !this.projetoEditandoId) {
+      this.ctrl.exibirToast(
+        'Esta pendência não possui um projeto associado. Selecione um projeto no campo "Projeto Associado" para visualizá-lo.',
+        'info'
+      );
+      return;
+    }
+
     this.abaFormAtiva = aba;
     const formProj = document.getElementById('formRegistro');
     const formPend = document.getElementById('formPendencia');
@@ -585,7 +933,12 @@ class AtividadeFormComponent {
       formPend?.classList.add('flex');
       if (tabProj) tabProj.className = 'px-3.5 py-2 text-xs font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition cursor-pointer';
       if (tabPend) tabPend.className = 'px-3.5 py-2 text-xs font-semibold border-b-2 border-amber-500 text-amber-700 flex items-center gap-1.5 transition cursor-pointer';
-      this.ctrl._setText('modalSubtituloForm', 'Registre os dados da pendência, prazos e observações');
+      this.ctrl._setText(
+        'modalSubtituloForm',
+        this.projetoVinculadoId
+          ? `Pendência vinculada ao Projeto #${this.projetoVinculadoId} (registro independente)`
+          : 'Registre os dados da pendência, prazos e observações'
+      );
     } else {
       formPend?.classList.add('hidden');
       formPend?.classList.remove('flex');
@@ -596,9 +949,72 @@ class AtividadeFormComponent {
       this.ctrl._setText('modalSubtituloForm', 'Preencha os prazos, equipe responsável e etapas sequenciais');
     }
 
+    this._atualizarEstadoAbasModal();
+    this._renderizarPainelVinculoPendencia();
+    this._atualizarTituloModal();
+
     if (salvarRascunho) {
       this.salvarRascunhoForm();
     }
+  }
+
+  selecionarPendenciaVinculada(pendId) {
+    const idNorm = this._normalizarId(pendId);
+    const pend = (this.ctrl.bancoDados || []).find(
+      x => this._normalizarId(x.id) === idNorm && x.tipo === 'Pendência'
+    );
+    if (!pend) return;
+
+    this._carregarDadosPendenciaNoForm(pend);
+    this._renderizarPainelVinculoPendencia();
+    this._atualizarTituloModal();
+    this.salvarRascunhoForm();
+  }
+
+  prepararNovaPendenciaVinculada() {
+    const projRef = this.projetoVinculadoId ? this._obterProjetoPorId(this.projetoVinculadoId) : null;
+    this._resetarCamposPendenciaForm(projRef);
+    this._renderizarPainelVinculoPendencia();
+    this._atualizarTituloModal();
+    document.getElementById('inputPendTitulo')?.focus();
+    this.salvarRascunhoForm();
+  }
+
+  aoAlterarProjetoVinculadoPendencia(projetoId) {
+    const projIdNorm = this._normalizarId(projetoId);
+    const projRef = projIdNorm ? this._obterProjetoPorId(projIdNorm) : null;
+
+    this.projetoVinculadoId = projRef ? projIdNorm : null;
+
+    if (projRef) {
+      // Carrega o projeto na aba Projetos para que o usuário possa alternar e visualizá-lo sem perder nada
+      this._carregarDadosProjetoNoForm(projRef);
+      // Se estamos criando uma nova pendência, pré-preenche classificação do projeto vinculado
+      if (!this.pendenciaEditandoId) {
+        const macroPadrao = (this.ctrl.configuracoes.listaCadeiaValor && this.ctrl.configuracoes.listaCadeiaValor[0]) || 'Operações';
+        this._selecionarValorComFallback('inputPendMacroCadeiaValor', projRef.macroCadeiaValor, macroPadrao);
+        this._selecionarValorComFallback('inputPendCadeiaValor', projRef.cadeiaValor, '');
+        this._selecionarValorComFallback('inputPendArea', projRef.area, '');
+        if (projRef.prioridade) {
+          this._selecionarValorComFallback('inputPendPrioridade', projRef.prioridade, 'P1 - Alta');
+        }
+      }
+    } else if (this.pendenciaEditandoId) {
+      // Se desvinculou durante edição de uma pendência, desassocia a aba Projetos
+      this.projetoEditandoId = null;
+      this.etapasFormAtual = [];
+    }
+
+    this._atualizarEstadoAbasModal();
+    this._renderizarPainelVinculoPendencia();
+    this._atualizarTituloModal();
+    this.salvarRascunhoForm();
+  }
+
+  // Mantém retrocompatibilidade caso algum ponto chame iniciarNovaPendenciaDoProjeto
+  iniciarNovaPendenciaDoProjeto() {
+    this.prepararNovaPendenciaVinculada();
+    this.alternarAbaForm('pendencia', true);
   }
 
   _selecionarValorComFallback(selectId, valor, valorPadrao = '') {
@@ -612,10 +1028,12 @@ class AtividadeFormComponent {
   }
 
   abrirModalForm() {
-    this.editandoId = null;
+    this.projetoEditandoId = null;
+    this.pendenciaEditandoId = null;
+    this.projetoVinculadoId = null;
     this.ctrl.atualizarListasDeFiltro();
     const proximoId = this.ctrl.gerarProximoId();
-    this.idSugeridoAutomatico = proximoId;
+    this.idSugeridoProjeto = proximoId;
     const hojeISO = window.DataUtils ? window.DataUtils.obterDataHojeISO() : new Date().toISOString().slice(0, 10);
 
     this.ctrl._setText('modalTitulo', 'Cadastrar Atividade');
@@ -661,20 +1079,8 @@ class AtividadeFormComponent {
     this.renderizarEtapasForm();
     this.ctrl._setValue('inputProgresso', 0);
 
-    // Reseta campos da aba Pendências
-    this.ctrl._setValue('inputPendTitulo', '');
-    this.ctrl._setValue('inputPendMacroCadeiaValor', macroPadrao);
-    this.ctrl._setValue('inputPendCadeiaValor', frentePadrao);
-    this.ctrl._setValue('inputPendArea', '');
-    this.ctrl._setValue('inputPendStatus', 'Não iniciado');
-    this.ctrl._setValue('inputPendResponsavel', '');
-    this.ctrl._setValue('inputPendPrioridade', prioPadrao);
-    this.ctrl._setValue('inputPendDataProgramada', hojeISO);
-    this.ctrl._setValue('inputPendDataFinal', '');
-    this.ctrl._setValue('inputPendObservacoes', '');
-    this.ctrl._setValue('inputNovoItemChecklistPend', '');
-    this.checklistPendenciaFormAtual = [];
-    this.renderizarChecklistPendenciaForm();
+    // Reseta campos da aba Pendências em modo criação independente
+    this._resetarCamposPendenciaForm(null);
 
     this.alternarAbaForm('projeto', false);
 
@@ -686,83 +1092,48 @@ class AtividadeFormComponent {
   }
 
   abrirModalEdicao(id) {
-    const idBusca = window.DataUtils ? window.DataUtils.normalizarId(id) : String(id).trim();
-    const item = this.ctrl.bancoDados.find(x => (window.DataUtils ? window.DataUtils.normalizarId(x.id) : String(x.id).trim()) === idBusca);
+    const idBusca = this._normalizarId(id);
+    const item = (this.ctrl.bancoDados || []).find(x => this._normalizarId(x.id) === idBusca);
     if (!item) return;
-    this.ctrl.recalcularProgressoItem(item);
-    this.editandoId = idBusca;
+
     this.ctrl.atualizarListasDeFiltro();
-
     const isPendencia = item.tipo === 'Pendência';
-    const macroPadrao = (this.ctrl.configuracoes.listaCadeiaValor && this.ctrl.configuracoes.listaCadeiaValor[0]) || '';
-    const normalizarData = (val) => window.DataUtils ? window.DataUtils.normalizarDataFimMes(val, '') : val;
 
-    this.ctrl._setText('modalTitulo', isPendencia ? `Editar Pendência (${item.id})` : `Editar Projeto (${item.id})`);
-    this.ctrl._setValue('inputId', item.id);
-    this.ctrl._setValue('inputTitulo', item.titulo);
-    this._selecionarValorComFallback('inputMacroCadeiaValor', item.macroCadeiaValor, macroPadrao);
-    this._selecionarValorComFallback('inputCadeiaValor', item.cadeiaValor, '');
-    this._selecionarValorComFallback('inputArea', item.area, '');
-    this._selecionarValorComFallback('inputEquipe', item.equipe, (this.ctrl.configuracoes.equipes && this.ctrl.configuracoes.equipes[0]) || '');
-    this._selecionarValorComFallback('inputPrioridade', item.prioridade, 'P1 - Alta');
-    this._selecionarValorComFallback('inputStatus', this.ctrl.normalizarStatus(item.status), 'Não iniciado');
-    this.atualizarObrigatoriedadeDatasPorStatus();
-    this.ctrl._setValue('inputResponsavel', item.responsavel);
-    this.ctrl._setValue('inputLiderProtheus', item.liderTechProtheus || '');
-    this.ctrl._setValue('inputLiderWebtrade', item.liderTechWebtrade || '');
-    this.ctrl._setValue('inputDesenvolvedor', item.desenvolvedor || '');
+    if (!isPendencia) {
+      // Abriu um Projeto: carrega o Projeto na aba Projetos e amarra as pendências dele na aba Pendências
+      this.projetoVinculadoId = idBusca;
+      this._carregarDadosProjetoNoForm(item);
 
-    this.ctrl._setValue('inputPrazoInicio', normalizarData(item.prazoInicio || item.etapaInicio || ''));
-    this.ctrl._setValue('inputPrazo', normalizarData(item.prazo || ''));
-    this.ctrl._setValue('inputConclusao', normalizarData(item.conclusao || ''));
-    this.ctrl._setValue('inputProgresso', item.progresso);
+      const pendenciasDoProjeto = this._obterPendenciasVinculadas(idBusca);
+      if (pendenciasDoProjeto.length > 0) {
+        // Carrega a pendência vinculada mais recente (ou primeira aberta) na aba Pendências para visualização imediata
+        const primeiraAberta = pendenciasDoProjeto.find(p => this.ctrl.normalizarStatus(p.status) !== 'Concluído');
+        this._carregarDadosPendenciaNoForm(primeiraAberta || pendenciasDoProjeto[0]);
+      } else {
+        // Nenhuma pendência ainda: prepara aba Pendências para criar uma NOVA pendência vinculada a este projeto
+        this._resetarCamposPendenciaForm(item);
+      }
 
-    if (item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0) {
-      this.etapasFormAtual = JSON.parse(JSON.stringify(item.etapasCiclo)).map(et => ({
-        ...et,
-        titulo: et.titulo || '',
-        prioridade: et.prioridade || '',
-        responsavel: et.responsavel || '',
-        dataInicio: et.dataInicio || et.dataProgramada || ''
-      }));
+      this.alternarAbaForm('projeto', false);
     } else {
-      this.etapasFormAtual = [{
-        id: Date.now(),
-        titulo: '',
-        nome: item.etapa || (this.ctrl.configuracoes.etapas?.[0]?.nome || 'Dev'),
-        prioridade: '',
-        responsavel: item.responsavel || '',
-        dataInicio: item.dataInicio || item.etapaInicio || '',
-        dataProgramada: item.etapaInicio || '',
-        dataEntrega: item.etapaFim || '',
-        concluida: Boolean(item.etapaFim || this.ctrl.normalizarStatus(item.status) === 'Concluído'),
-        obs: item.etapaObs || ''
-      }];
+      // Abriu uma Pendência: carrega a Pendência na aba Pendências
+      this._carregarDadosPendenciaNoForm(item);
+
+      const projIdVinculado = this._normalizarId(item.projetoId || '');
+      const projVinculado = projIdVinculado ? this._obterProjetoPorId(projIdVinculado) : null;
+      if (projVinculado) {
+        this.projetoVinculadoId = projIdVinculado;
+        this._carregarDadosProjetoNoForm(projVinculado);
+      } else {
+        this.projetoEditandoId = null;
+        this.projetoVinculadoId = null;
+        this.idSugeridoProjeto = null;
+        this.etapasFormAtual = [];
+        this.ctrl._setValue('inputId', '');
+      }
+
+      this.alternarAbaForm('pendencia', false);
     }
-    this.renderizarEtapasForm();
-
-    // Popula também os campos da aba Pendências (preservando valores legados)
-    this.ctrl._setValue('inputPendTitulo', item.titulo || '');
-    this._selecionarValorComFallback('inputPendMacroCadeiaValor', item.macroCadeiaValor, macroPadrao);
-    this._selecionarValorComFallback('inputPendCadeiaValor', item.cadeiaValor, '');
-    this._selecionarValorComFallback('inputPendArea', item.area, '');
-    this._selecionarValorComFallback('inputPendStatus', this.ctrl.normalizarStatus(item.status), 'Não iniciado');
-    this.ctrl._setValue('inputPendResponsavel', item.responsavel || '');
-    this._selecionarValorComFallback('inputPendPrioridade', item.prioridade, 'P1 - Alta');
-    this.ctrl._setValue('inputPendDataProgramada', normalizarData(item.prazo || ''));
-    this.ctrl._setValue('inputPendDataFinal', normalizarData(item.conclusao || ''));
-    this.ctrl._setValue('inputPendObservacoes', item.observacoes || '');
-    this.ctrl._setValue('inputNovoItemChecklistPend', '');
-    this.checklistPendenciaFormAtual = Array.isArray(item.checklistPendencia)
-      ? JSON.parse(JSON.stringify(item.checklistPendencia)).map((c, idx) => ({
-          id: c.id || (Date.now() + idx),
-          titulo: c.titulo || '',
-          concluida: Boolean(c.concluida)
-        }))
-      : [];
-    this.renderizarChecklistPendenciaForm();
-
-    this.alternarAbaForm(isPendencia ? 'pendencia' : 'projeto', false);
 
     document.getElementById('modalFormulario')?.classList.remove('hidden');
     document.getElementById(isPendencia ? 'inputPendTitulo' : 'inputTitulo')?.focus();
@@ -814,34 +1185,66 @@ class AtividadeFormComponent {
   }
 
   fecharModalForm() {
-    this.idSugeridoAutomatico = null;
+    this.projetoEditandoId = null;
+    this.pendenciaEditandoId = null;
+    this.projetoVinculadoId = null;
+    this.idSugeridoProjeto = null;
+    this.idSugeridoPendencia = null;
+    this.etapasFormAtual = [];
+    this.checklistPendenciaFormAtual = [];
+    this.ctrl._setValue('inputId', '');
+    this.ctrl._setValue('inputPendId', '');
+    this._atualizarEstadoAbasModal();
+    this._renderizarPainelVinculoPendencia();
     document.getElementById('modalFormulario')?.classList.add('hidden');
     this.ctrl.fecharPopupMesAno();
     this.limparRascunhoForm();
   }
 
-  async _resolverIdParaCriacao(idInformado) {
-    if (this.editandoId) {
-      return { id: idInformado, atualizarContador: false };
+  async _resolverIdParaCriacao(idInformado, { editIdAlvo = null, idSugeridoAlvo = null } = {}) {
+    if (editIdAlvo) {
+      return { id: this._normalizarId(editIdAlvo), atualizarContador: false };
     }
 
-    const manteveSugerido = this.idSugeridoAutomatico !== null && String(idInformado).trim() === String(this.idSugeridoAutomatico).trim();
-    if (manteveSugerido && this.ctrl.firebaseService && this.ctrl.firebaseService.usuarioAtual) {
+    const idNorm = this._normalizarId(idInformado);
+    const jaExisteLocal = (this.ctrl.bancoDados || []).some(x => this._normalizarId(x.id) === idNorm);
+    const manteveSugerido = idSugeridoAlvo !== null && idNorm === this._normalizarId(idSugeridoAlvo);
+
+    if ((manteveSugerido || jaExisteLocal || !idNorm) && this.ctrl.firebaseService && this.ctrl.firebaseService.usuarioAtual) {
       try {
         const idsAtuais = (this.ctrl.bancoDados || []).map(x => x.id);
         const idAtomico = await this.ctrl.firebaseService.gerarProximoIdAtomico(idsAtuais);
         return { id: idAtomico, atualizarContador: false };
       } catch (e) {
-        console.warn('Falha ao gerar ID atômico no submit, mantendo ID local:', e);
+        console.warn('Falha ao gerar ID atômico no submit, usando fallback seguro:', e);
       }
     }
 
-    return { id: idInformado, atualizarContador: true };
+    if (jaExisteLocal || !idNorm) {
+      return { id: this.ctrl.gerarProximoId(), atualizarContador: true };
+    }
+
+    return { id: idNorm, atualizarContador: true };
   }
 
   async salvarItemForm(event) {
     event.preventDefault();
-    let id = document.getElementById('inputId')?.value.trim();
+    if (this._salvandoForm) return;
+
+    // Usa EXCLUSIVAMENTE projetoEditandoId — jamais toca em pendenciaEditandoId
+    const isEdicao = Boolean(this.projetoEditandoId);
+    const editIdNorm = isEdicao ? this._normalizarId(this.projetoEditandoId) : null;
+
+    if (isEdicao) {
+      const existente = (this.ctrl.bancoDados || []).find(x => this._normalizarId(x.id) === editIdNorm);
+      if (existente && existente.tipo === 'Pendência') {
+        console.error(`[Proteção de Integridade] Bloqueada tentativa de sobrescrever Pendência #${editIdNorm} como Projeto.`);
+        this.ctrl.exibirToast('Operação bloqueada: não é permitido sobrescrever uma Pendência existente salvando como Projeto.', 'erro');
+        return;
+      }
+    }
+
+    let id = isEdicao ? editIdNorm : (document.getElementById('inputId')?.value.trim() || '');
     const titulo = document.getElementById('inputTitulo')?.value.trim();
     const macroCadeiaValor = (document.getElementById('inputMacroCadeiaValor')?.value || '').trim();
     const cadeiaValor = document.getElementById('inputCadeiaValor')?.value.trim();
@@ -872,7 +1275,7 @@ class AtividadeFormComponent {
     if (!Array.isArray(this.ctrl.configuracoes.areas)) this.ctrl.configuracoes.areas = [];
     if (area && !this.ctrl.configuracoes.areas.includes(area)) {
       this.ctrl.configuracoes.areas.push(area);
-   }
+    }
 
     const etapasSalvar = this.etapasFormAtual.map(e => ({
       id: e.id,
@@ -881,6 +1284,9 @@ class AtividadeFormComponent {
       subetapa: e.subetapa || '',
       prioridade: e.prioridade || '',
       responsavel: e.responsavel || '',
+      dependenciaTipo: e.dependenciaTipo || '',
+      dependenciaAtividadeId: e.dependenciaAtividadeId || '',
+      dependenciaEtapaNome: e.dependenciaEtapaNome || '',
       dataInicio: e.dataInicio || '',
       dataProgramada: e.dataProgramada || '',
       dataEntrega: e.dataEntrega || '',
@@ -913,43 +1319,70 @@ class AtividadeFormComponent {
       this.ctrl.configuracoes.equipes.push(equipe);
     }
 
-    const { id: idResolvido, atualizarContador } = await this._resolverIdParaCriacao(id);
-    id = idResolvido;
+    this._salvandoForm = true;
+    try {
+      const { id: idResolvido, atualizarContador } = await this._resolverIdParaCriacao(id, {
+        editIdAlvo: editIdNorm,
+        idSugeridoAlvo: this.idSugeridoProjeto
+      });
+      id = idResolvido;
 
-    const registro = {
-      id, titulo, macroCadeiaValor, cadeiaValor, area, equipe, prioridade, status,
-      responsavel, liderTechProtheus, liderTechWebtrade, desenvolvedor,
-      prazoInicio, prazo, conclusao, progresso, etapa,
-      etapaDataInicio, etapaInicio, etapaFim, etapaObs,
-      etapasCiclo: etapasSalvar, tipo: 'Projeto'
-    };
+      const registro = {
+        id, titulo, macroCadeiaValor, cadeiaValor, area, equipe, prioridade, status,
+        responsavel, liderTechProtheus, liderTechWebtrade, desenvolvedor,
+        prazoInicio, prazo, conclusao, progresso, etapa,
+        etapaDataInicio, etapaInicio, etapaFim, etapaObs,
+        etapasCiclo: etapasSalvar, tipo: 'Projeto', projetoId: ''
+      };
 
-    const idBusca = window.DataUtils ? window.DataUtils.normalizarId(id) : id;
-    if (this.editandoId) {
-      const index = this.ctrl.bancoDados.findIndex(x => (window.DataUtils ? window.DataUtils.normalizarId(x.id) : String(x.id).trim()) === String(this.editandoId).trim());
-      if (index !== -1) {
-        this.ctrl.bancoDados[index] = { ...this.ctrl.bancoDados[index], ...registro };
-        this.ctrl.exibirToast(`Atividade ${this.editandoId} atualizada!`, 'sucesso');
+      const idBusca = this._normalizarId(id);
+      let backupAnterior = null;
+      let idxEditado = -1;
+
+      if (isEdicao) {
+        idxEditado = this.ctrl.bancoDados.findIndex(x => this._normalizarId(x.id) === editIdNorm);
+        if (idxEditado === -1) {
+          this.ctrl.exibirToast(`Projeto ${editIdNorm} não encontrado para atualização.`, 'erro');
+          return;
+        }
+        backupAnterior = JSON.parse(JSON.stringify(this.ctrl.bancoDados[idxEditado]));
+        this.ctrl.bancoDados[idxEditado] = { ...this.ctrl.bancoDados[idxEditado], ...registro };
+      } else {
+        if (this.ctrl.bancoDados.some(x => this._normalizarId(x.id) === idBusca)) {
+          this.ctrl.exibirToast('Já existe uma atividade com este ID!', 'erro');
+          return;
+        }
+        this.ctrl.bancoDados.push(registro);
       }
-    } else {
-      if (this.ctrl.bancoDados.some(x => (window.DataUtils ? window.DataUtils.normalizarId(x.id) : String(x.id).trim()) === idBusca)) {
-        this.ctrl.exibirToast('Já existe uma atividade com este ID!', 'erro');
+
+      const salvo = await this.ctrl.salvarAtividadeCloud(id, {
+        atualizarContador,
+        apenasCriar: !isEdicao
+      });
+
+      if (!salvo) {
+        if (isEdicao && idxEditado !== -1 && backupAnterior) {
+          this.ctrl.bancoDados[idxEditado] = backupAnterior;
+        } else if (!isEdicao) {
+          this.ctrl.bancoDados = this.ctrl.bancoDados.filter(x => this._normalizarId(x.id) !== idBusca);
+        }
         return;
       }
-      this.ctrl.bancoDados.push(registro);
-      this.ctrl.exibirToast(`Nova atividade ${id} adicionada!`, 'sucesso');
+
+      this.ctrl.exibirToast(
+        isEdicao ? `Projeto ${editIdNorm} atualizado!` : `Novo projeto ${id} adicionado!`,
+        'sucesso'
+      );
+      this.ctrl.migrarStatusLegado();
+      this.ctrl.atualizarListasDeFiltro();
+      this.ctrl.aplicarFiltros(false);
+      this.ctrl.configurarRedimensionamentoTabela();
+      this.ctrl.atualizarPainelExecutivo();
+      this.ctrl.renderizarRoadmap();
+      this.fecharModalForm();
+    } finally {
+      this._salvandoForm = false;
     }
-
-    this.ctrl.migrarStatusLegado();
-    this.ctrl.atualizarListasDeFiltro();
-    this.ctrl.aplicarFiltros(false);
-    this.ctrl.configurarRedimensionamentoTabela();
-    this.ctrl.atualizarPainelExecutivo();
-    this.ctrl.renderizarRoadmap();
-    this.fecharModalForm();
-    this.limparRascunhoForm();
-
-    await this.ctrl.salvarAtividadeCloud(id, { atualizarContador });
   }
 
   // ================= CHECKLIST DA ABA PENDÊNCIAS =================
@@ -1087,7 +1520,36 @@ class AtividadeFormComponent {
 
   async salvarPendenciaForm(event) {
     event.preventDefault();
-    let id = document.getElementById('inputId')?.value.trim();
+    if (this._salvandoForm) return;
+
+    // Usa EXCLUSIVAMENTE pendenciaEditandoId — jamais usa projetoEditandoId!
+    const isEdicao = Boolean(this.pendenciaEditandoId);
+    const editIdNorm = isEdicao ? this._normalizarId(this.pendenciaEditandoId) : null;
+    const projetoId = this._normalizarId(
+      document.getElementById('inputPendProjetoId')?.value || this.projetoVinculadoId || ''
+    );
+
+    // GUARDA CRÍTICA DE INTEGRIDADE: nunca permitir sobrescrever um Projeto (ou registro com etapas) ao salvar Pendência
+    if (isEdicao) {
+      const existente = (this.ctrl.bancoDados || []).find(x => this._normalizarId(x.id) === editIdNorm);
+      const possuiEtapas = Boolean(existente && Array.isArray(existente.etapasCiclo) && existente.etapasCiclo.length > 0);
+      if (!existente) {
+        this.ctrl.exibirToast(`Pendência ${editIdNorm} não encontrada para atualização.`, 'erro');
+        return;
+      }
+      if (existente.tipo !== 'Pendência' || possuiEtapas || (projetoId && editIdNorm === projetoId)) {
+        console.error(
+          `[Proteção de Integridade] Bloqueada tentativa de salvar Pendência sobre o Projeto #${editIdNorm} (${existente.etapasCiclo?.length || 0} etapas preservadas).`
+        );
+        this.ctrl.exibirToast(
+          'Operação bloqueada: não é permitido sobrescrever um Projeto existente ao salvar uma Pendência.',
+          'erro'
+        );
+        return;
+      }
+    }
+
+    let id = isEdicao ? editIdNorm : (document.getElementById('inputPendId')?.value.trim() || '');
     const titulo = document.getElementById('inputPendTitulo')?.value.trim();
     const macroCadeiaValor = (document.getElementById('inputPendMacroCadeiaValor')?.value || '').trim();
     const cadeiaValor = (document.getElementById('inputPendCadeiaValor')?.value || '').trim();
@@ -1114,7 +1576,7 @@ class AtividadeFormComponent {
       }))
       .filter(c => c.titulo !== '');
 
-    if (!id || !titulo || !responsavel) {
+    if (!titulo || !responsavel) {
       this.ctrl.exibirToast('Preencha os campos obrigatórios (Título e Responsável).', 'erro');
       return;
     }
@@ -1138,63 +1600,97 @@ class AtividadeFormComponent {
       progresso = Math.round((feitas / checklistSalvar.length) * 100);
     }
 
-    const { id: idResolvido, atualizarContador } = await this._resolverIdParaCriacao(id);
-    id = idResolvido;
+    this._salvandoForm = true;
+    try {
+      const { id: idResolvido, atualizarContador } = await this._resolverIdParaCriacao(id, {
+        editIdAlvo: editIdNorm,
+        idSugeridoAlvo: this.idSugeridoPendencia
+      });
+      id = idResolvido;
 
-    const registro = {
-      id,
-      tipo: 'Pendência',
-      titulo,
-      macroCadeiaValor,
-      cadeiaValor,
-      area,
-      equipe: '',
-      prioridade,
-      status,
-      responsavel,
-      liderTechProtheus: '',
-      liderTechWebtrade: '',
-      desenvolvedor: '',
-      prazoInicio: '',
-      prazo,
-      conclusao,
-      progresso,
-      etapa: '',
-      etapaDataInicio: '',
-      etapaInicio: '',
-      etapaFim: '',
-      etapaObs: '',
-      observacoes,
-      etapasCiclo: [],
-      checklistPendencia: checklistSalvar
-    };
-
-    const idBusca = window.DataUtils ? window.DataUtils.normalizarId(id) : id;
-    if (this.editandoId) {
-      const index = this.ctrl.bancoDados.findIndex(x => (window.DataUtils ? window.DataUtils.normalizarId(x.id) : String(x.id).trim()) === String(this.editandoId).trim());
-      if (index !== -1) {
-        this.ctrl.bancoDados[index] = { ...this.ctrl.bancoDados[index], ...registro };
-        this.ctrl.exibirToast(`Pendência ${this.editandoId} atualizada!`, 'sucesso');
-      }
-    } else {
-      if (this.ctrl.bancoDados.some(x => (window.DataUtils ? window.DataUtils.normalizarId(x.id) : String(x.id).trim()) === idBusca)) {
-        this.ctrl.exibirToast('Já existe um registro com este ID!', 'erro');
+      if (!id || (projetoId && this._normalizarId(id) === projetoId)) {
+        this.ctrl.exibirToast('Não foi possível definir um ID independente válido para a pendência.', 'erro');
         return;
       }
-      this.ctrl.bancoDados.push(registro);
-      this.ctrl.exibirToast(`Nova pendência ${id} adicionada!`, 'sucesso');
+
+      const registro = {
+        id,
+        tipo: 'Pendência',
+        projetoId,
+        titulo,
+        macroCadeiaValor,
+        cadeiaValor,
+        area,
+        equipe: '',
+        prioridade,
+        status,
+        responsavel,
+        liderTechProtheus: '',
+        liderTechWebtrade: '',
+        desenvolvedor: '',
+        prazoInicio: '',
+        prazo,
+        conclusao,
+        progresso,
+        etapa: '',
+        etapaDataInicio: '',
+        etapaInicio: '',
+        etapaFim: '',
+        etapaObs: '',
+        observacoes,
+        etapasCiclo: [],
+        checklistPendencia: checklistSalvar
+      };
+
+      const idBusca = this._normalizarId(id);
+      let backupAnterior = null;
+      let idxEditado = -1;
+
+      if (isEdicao) {
+        idxEditado = this.ctrl.bancoDados.findIndex(x => this._normalizarId(x.id) === editIdNorm);
+        if (idxEditado === -1) {
+          this.ctrl.exibirToast(`Pendência ${editIdNorm} não encontrada para atualização.`, 'erro');
+          return;
+        }
+        backupAnterior = JSON.parse(JSON.stringify(this.ctrl.bancoDados[idxEditado]));
+        this.ctrl.bancoDados[idxEditado] = { ...this.ctrl.bancoDados[idxEditado], ...registro };
+      } else {
+        if (this.ctrl.bancoDados.some(x => this._normalizarId(x.id) === idBusca)) {
+          this.ctrl.exibirToast('Já existe um registro com este ID! Tente salvar novamente.', 'erro');
+          return;
+        }
+        this.ctrl.bancoDados.push(registro);
+      }
+
+      const salvo = await this.ctrl.salvarAtividadeCloud(id, {
+        atualizarContador,
+        apenasCriar: !isEdicao
+      });
+
+      if (!salvo) {
+        if (isEdicao && idxEditado !== -1 && backupAnterior) {
+          this.ctrl.bancoDados[idxEditado] = backupAnterior;
+        } else if (!isEdicao) {
+          this.ctrl.bancoDados = this.ctrl.bancoDados.filter(x => this._normalizarId(x.id) !== idBusca);
+        }
+        return;
+      }
+
+      const sufixoVinculo = projetoId ? ` (vinculada ao Projeto #${projetoId})` : '';
+      this.ctrl.exibirToast(
+        isEdicao ? `Pendência ${editIdNorm} atualizada${sufixoVinculo}!` : `Nova pendência ${id} adicionada${sufixoVinculo}!`,
+        'sucesso'
+      );
+      this.ctrl.migrarStatusLegado();
+      this.ctrl.atualizarListasDeFiltro();
+      this.ctrl.aplicarFiltros(false);
+      this.ctrl.configurarRedimensionamentoTabela();
+      this.ctrl.atualizarPainelExecutivo();
+      this.ctrl.renderizarRoadmap();
+      this.fecharModalForm();
+    } finally {
+      this._salvandoForm = false;
     }
-
-    this.ctrl.migrarStatusLegado();
-    this.ctrl.atualizarListasDeFiltro();
-    this.ctrl.aplicarFiltros(false);
-    this.ctrl.configurarRedimensionamentoTabela();
-    this.ctrl.atualizarPainelExecutivo();
-    this.ctrl.renderizarRoadmap();
-    this.fecharModalForm();
-    this.limparRascunhoForm();
-
-    await this.ctrl.salvarAtividadeCloud(id, { atualizarContador });
   }
 }
 

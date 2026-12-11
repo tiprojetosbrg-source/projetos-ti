@@ -121,23 +121,67 @@ class FirebaseService {
     const proximoId = await this.db.runTransaction(async (transaction) => {
       const snap = await transaction.get(counterRef);
       const ultimoBanco = snap.exists ? (Number(snap.data().ultimoId) || 100) : 100;
-      const base = Math.max(ultimoBanco, maxLocal);
-      const novo = base + 1;
+      let candidato = Math.max(ultimoBanco, maxLocal) + 1;
+
+      // Garante que o ID gerado não colida com nenhum documento já existente em 'atividades'
+      for (let tentativas = 0; tentativas < 20; tentativas++) {
+        const docExistente = await transaction.get(this.db.collection('atividades').doc(String(candidato)));
+        if (!docExistente.exists) break;
+        candidato++;
+      }
+
       transaction.set(counterRef, {
-        ultimoId: novo,
+        ultimoId: candidato,
         atualizadoEm: Date.now(),
         atualizadoPor: this.obterIdentificadorUsuario()
       }, { merge: true });
-      return String(novo);
+      return String(candidato);
     });
 
     return proximoId;
   }
 
+  _validarIntegridadeGravacao(docId, existingSnap, payload, { apenasCriar = false, permitirConversaoTipo = false } = {}) {
+    if (!existingSnap || !existingSnap.exists) return;
+
+    if (apenasCriar) {
+      const err = new Error(`Já existe um registro salvo com o ID #${docId}. A gravação foi bloqueada para não sobrescrever dados existentes.`);
+      err.code = 'ID_JA_EXISTE';
+      throw err;
+    }
+
+    if (permitirConversaoTipo) return;
+
+    const atual = existingSnap.data() || {};
+    const tipoAtual = String(atual.tipo || '').toLowerCase().startsWith('pend') ? 'Pendência' : 'Projeto';
+    const tipoNovo = String(payload.tipo || '').toLowerCase().startsWith('pend') ? 'Pendência' : 'Projeto';
+    const possuiEtapasAtuais = Array.isArray(atual.etapasCiclo) && atual.etapasCiclo.length > 0;
+
+    if (tipoNovo === 'Pendência' && (tipoAtual !== 'Pendência' || possuiEtapasAtuais)) {
+      const err = new Error(
+        `Operação bloqueada: não é permitido sobrescrever o Projeto #${docId} (${atual.etapasCiclo?.length || 0} etapas) ao salvar uma Pendência. Crie uma nova Pendência independente.`
+      );
+      err.code = 'BLOQUEIO_INTEGRIDADE';
+      throw err;
+    }
+
+    if (tipoAtual === 'Pendência' && tipoNovo === 'Projeto') {
+      const err = new Error(
+        `Operação bloqueada: não é permitido converter a Pendência #${docId} em Projeto diretamente.`
+      );
+      err.code = 'BLOQUEIO_INTEGRIDADE';
+      throw err;
+    }
+  }
+
   // --- Operações CRUD Granulares ---
   async salvarAtividade(item, etapasConfig = [], opcoes = {}) {
     if (!this.db) throw new Error('Firestore não inicializado.');
-    const { atualizarContador = false } = opcoes;
+    const {
+      atualizarContador = false,
+      apenasCriar = false,
+      permitirConversaoTipo = false
+    } = opcoes;
     this._pendingWrites++;
 
     try {
@@ -155,20 +199,50 @@ class FirebaseService {
         atualizadoPor: this.obterIdentificadorUsuario()
       };
 
-      await this.db.collection('atividades').doc(docId).set(payload, { merge: true });
+      const docRef = this.db.collection('atividades').doc(docId);
+      const numId = parseInt(docId.replace(/\D/g, ''), 10);
+      const deveAtualizarContador = Boolean(atualizarContador && !isNaN(numId));
+      const counterRef = this.db.collection('counters').doc('atividades');
 
-      // Atualiza o contador somente quando solicitado (ex: criação com ID informado manualmente)
-      if (atualizarContador) {
-        const numId = parseInt(docId.replace(/\D/g, ''), 10);
-        if (!isNaN(numId)) {
-          const counterRef = this.db.collection('counters').doc('atividades');
-          await this.db.runTransaction(async (tx) => {
-            const snap = await tx.get(counterRef);
-            const atual = snap.exists ? (Number(snap.data().ultimoId) || 100) : 100;
+      try {
+        await this.db.runTransaction(async (tx) => {
+          const existingSnap = await tx.get(docRef);
+          const counterSnap = deveAtualizarContador ? await tx.get(counterRef) : null;
+
+          this._validarIntegridadeGravacao(docId, existingSnap, payload, {
+            apenasCriar,
+            permitirConversaoTipo
+          });
+
+          tx.set(docRef, payload, { merge: true });
+
+          if (deveAtualizarContador) {
+            const atual = counterSnap && counterSnap.exists ? (Number(counterSnap.data().ultimoId) || 100) : 100;
             if (numId > atual) {
               tx.set(counterRef, { ultimoId: numId }, { merge: true });
             }
+          }
+        });
+      } catch (txErr) {
+        // Erros de integridade ou colisão de ID nunca devem cair em fallback
+        if (txErr && (txErr.code === 'BLOQUEIO_INTEGRIDADE' || txErr.code === 'ID_JA_EXISTE')) {
+          throw txErr;
+        }
+        // Somente em indisponibilidade offline, valida contra o cache local antes de enfileirar escrita
+        if (txErr && txErr.code === 'unavailable') {
+          let cachedSnap = null;
+          try {
+            cachedSnap = await docRef.get({ source: 'cache' });
+          } catch (_) {
+            cachedSnap = null;
+          }
+          this._validarIntegridadeGravacao(docId, cachedSnap, payload, {
+            apenasCriar,
+            permitirConversaoTipo
           });
+          await docRef.set(payload, { merge: true });
+        } else {
+          throw txErr;
         }
       }
 
