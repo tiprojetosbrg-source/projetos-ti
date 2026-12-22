@@ -33,6 +33,7 @@ class AtualizacaoMassaComponent {
       { id: 'responsavel', rotulo: 'Responsável da Etapa', tipo: 'text' },
       { id: 'dataInicio', rotulo: 'Data Início (Etapa)', tipo: 'date' },
       { id: 'dataProgramada', rotulo: 'Data Programada (Etapa)', tipo: 'date' },
+      { id: 'dataReplanejada', rotulo: 'Dt Replanejada (Etapa)', tipo: 'date' },
       { id: 'dataEntrega', rotulo: 'Data de Entrega (Etapa)', tipo: 'date' }
     ];
   }
@@ -346,6 +347,7 @@ class AtualizacaoMassaComponent {
             const subEt = et.subetapa ? `<span class="text-[10px] text-slate-500 bg-white border border-slate-200 px-1.5 py-0.2 rounded shrink-0">${this.ctrl.escapeHtml(et.subetapa)}</span>` : '';
             const respEt = et.responsavel ? `<span class="text-[10px] text-slate-400 truncate max-w-[110px]" title="Responsável: ${this.ctrl.escapeHtml(et.responsavel)}">${this.ctrl.escapeHtml(et.responsavel)}</span>` : '';
             const dtProg = et.dataProgramada ? `<span class="text-[10px] font-mono text-slate-400 shrink-0">${this.ctrl.escapeHtml(this.ctrl.formatarDataBR(et.dataProgramada))}</span>` : '';
+            const dtReplan = et.dataReplanejada ? `<span class="text-[10px] font-mono font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-1 py-0.2 rounded shrink-0" title="Dt Replanejada (consta como atraso)">Replan: ${this.ctrl.escapeHtml(this.ctrl.formatarDataBR(et.dataReplanejada))}</span>` : '';
             return `
               <label class="flex items-center justify-between gap-2 pl-9 pr-3 py-1.5 hover:bg-indigo-50/40 cursor-pointer transition select-none">
                 <span class="flex items-center gap-2 min-w-0">
@@ -363,8 +365,9 @@ class AtualizacaoMassaComponent {
                 <span class="flex items-center gap-2 shrink-0">
                   ${respEt}
                   ${dtProg}
-                  <span class="text-[10px] px-1.5 py-0.2 rounded font-medium border ${etConcluida ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}">
-                    ${etConcluida ? 'Concluída' : 'Pendente'}
+                  ${dtReplan}
+                  <span class="text-[10px] px-1.5 py-0.2 rounded font-medium border ${etConcluida ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (et.dataReplanejada ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200')}">
+                    ${etConcluida ? 'Concluída' : (et.dataReplanejada ? 'Replanejada' : 'Pendente')}
                   </span>
                 </span>
               </label>
@@ -760,6 +763,13 @@ class AtualizacaoMassaComponent {
 
       if (mudouEtapa) {
         this.ctrl.recalcularProgressoItem(item);
+        const etapaAtiva = (item.etapasCiclo || []).find(e => !e.concluida && !(e.dataEntrega && String(e.dataEntrega).trim() !== '')) || (item.etapasCiclo || [])[(item.etapasCiclo || []).length - 1];
+        if (etapaAtiva) {
+          item.etapaDataInicio = etapaAtiva.dataInicio || '';
+          item.etapaInicio = etapaAtiva.dataProgramada || '';
+          item.etapaReplanejada = etapaAtiva.dataReplanejada || '';
+          item.etapaFim = etapaAtiva.dataEntrega || '';
+        }
         const todasConc = (item.etapasCiclo || []).length > 0 &&
           item.etapasCiclo.every(e => Boolean(e.concluida || (e.dataEntrega && String(e.dataEntrega).trim() !== '')));
         if (todasConc && this.ctrl.normalizarStatus(item.status) !== 'Concluído') {

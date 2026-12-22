@@ -59,6 +59,11 @@ const VisaoExecutivaGanttRenderer = {
         baseParaEscala.forEach(obj => {
           if (obj.tIni < minTime) minTime = obj.tIni;
           if (obj.tFim > maxTime) maxTime = obj.tFim;
+          const etapasObj = Array.isArray(obj.item?.etapasCiclo) ? obj.item.etapasCiclo : [];
+          etapasObj.forEach(et => {
+            const dtReplan = parseISO(et.dataReplanejada, true);
+            if (dtReplan && dtReplan.getTime() > maxTime) maxTime = dtReplan.getTime();
+          });
         });
 
         if (minTime === Infinity || maxTime === -Infinity) {
@@ -251,7 +256,7 @@ const VisaoExecutivaGanttRenderer = {
                         <!-- Sub-linhas das Etapas (quando expandido) -->
                         ${(isExpandido && temEtapas) ? etapas.map((etapa) => {
                           const subIni = parseISO(etapa.dataInicio || etapa.dataProgramada || it.prazoInicio, false) || obj.dIni;
-                          const subFim = parseISO(etapa.dataEntrega || etapa.dataProgramada || it.prazo, true) || subIni;
+                          const subFim = parseISO(etapa.dataEntrega || etapa.dataReplanejada || etapa.dataProgramada || it.prazo, true) || subIni;
                           const subTIni = subIni.getTime();
                           const subTFim = subFim.getTime() >= subTIni ? subFim.getTime() : subTIni + 86400000;
 
@@ -260,11 +265,14 @@ const VisaoExecutivaGanttRenderer = {
                           const sWidth = Math.max(2.5, sRight - sLeft);
 
                           const isEtConcluida = Boolean(etapa.concluida || (etapa.dataEntrega && String(etapa.dataEntrega).trim() !== ''));
+                          const temReplanejada = Boolean(etapa.dataReplanejada && String(etapa.dataReplanejada).trim() !== '');
+                          const isEtReplanejada = !isEtConcluida && temReplanejada;
                           const dProgEt = parseISO(etapa.dataProgramada, false);
-                          const isEtAtrasada = !isEtConcluida && Boolean(dProgEt && dProgEt.getTime() < hojeMs);
+                          const isEtAtrasada = !isEtConcluida && (isEtReplanejada || Boolean(dProgEt && dProgEt.getTime() < hojeMs));
                           const corBarraSub = isEtConcluida ? 'bg-emerald-600' : (isEtAtrasada ? 'bg-rose-500' : 'bg-slate-400');
                           const dtSubIni = this.ctrl.formatarDataBR(etapa.dataInicio || etapa.dataProgramada || '');
-                          const dtSubFim = this.ctrl.formatarDataBR(etapa.dataEntrega || etapa.dataProgramada || '');
+                          const dtSubFim = this.ctrl.formatarDataBR(etapa.dataEntrega || etapa.dataReplanejada || etapa.dataProgramada || '');
+                          const dtReplanLabel = temReplanejada ? this.ctrl.formatarDataBR(etapa.dataReplanejada) : '';
                           const mostrarLabelSub = sWidth >= 10;
 
                           return `
@@ -274,11 +282,12 @@ const VisaoExecutivaGanttRenderer = {
                                 <span class="px-1.5 py-0.2 rounded text-[9px] font-semibold border ${this.ctrl.obterEstiloEtapa(etapa.nome)} shrink-0 whitespace-nowrap">
                                   ${this.ctrl.escapeHtml(etapa.nome)}
                                 </span>
-                                <span class="text-[11px] text-slate-700 truncate" title="${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}${etapa.responsavel ? ' (' + this.ctrl.escapeHtml(etapa.responsavel) + ')' : ''}">
+                                <span class="text-[11px] text-slate-700 truncate flex-1" title="${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}${etapa.responsavel ? ' (' + this.ctrl.escapeHtml(etapa.responsavel) + ')' : ''}${dtReplanLabel ? ' • Replanejada: ' + dtReplanLabel : ''}">
                                   ${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}
                                 </span>
+                                ${isEtReplanejada ? `<span class="text-[8px] font-bold bg-rose-100 text-rose-700 border border-rose-200 px-1 py-0.2 rounded shrink-0" title="Dt Replanejada: ${this.ctrl.escapeHtml(dtReplanLabel)} (em atraso)">Replan.</span>` : ''}
                               </div>
-                              <div class="w-24 px-1.5 py-1.5 text-center font-mono text-[9px] ${isEtAtrasada ? 'text-rose-600 font-semibold' : 'text-slate-500'} border-r border-slate-200/80 shrink-0 leading-tight">
+                              <div class="w-24 px-1.5 py-1.5 text-center font-mono text-[9px] ${isEtAtrasada ? 'text-rose-600 font-semibold' : 'text-slate-500'} border-r border-slate-200/80 shrink-0 leading-tight" title="${dtReplanLabel ? 'Dt Replanejada: ' + this.ctrl.escapeHtml(dtReplanLabel) : ''}">
                                 <div>${dtSubIni}</div>
                                 <div class="${isEtAtrasada ? 'text-rose-500' : 'text-slate-400'}">${dtSubFim}</div>
                               </div>
@@ -286,7 +295,7 @@ const VisaoExecutivaGanttRenderer = {
                                 ${isEtConcluida
                                   ? '<span class="text-emerald-600 font-bold" title="Concluída"><i class="fa-solid fa-circle-check text-[11px]"></i></span>'
                                   : (isEtAtrasada
-                                    ? '<span class="text-rose-600 font-bold" title="Atrasada"><i class="fa-solid fa-clock text-[11px]"></i></span>'
+                                    ? `<span class="text-rose-600 font-bold" title="${isEtReplanejada ? 'Atrasada (Replanejada: ' + this.ctrl.escapeHtml(dtReplanLabel) + ')' : 'Atrasada'}"><i class="fa-solid fa-clock text-[11px]"></i></span>`
                                     : '<span class="text-slate-400" title="Pendente"><i class="fa-regular fa-circle text-[10px]"></i></span>')}
                               </div>
                               <div class="flex-1 relative h-8 flex items-center">
@@ -299,7 +308,7 @@ const VisaoExecutivaGanttRenderer = {
                                 <div 
                                   style="left: ${sLeft.toFixed(2)}%; width: ${sWidth.toFixed(2)}%;" 
                                   class="absolute z-10 h-4 rounded ${corBarraSub} text-white shadow-2xs flex items-center px-1.5 text-[9px] overflow-hidden select-none"
-                                  title="${this.ctrl.escapeHtml(etapa.nome)}${etapa.titulo ? ' — ' + this.ctrl.escapeHtml(etapa.titulo) : ''}: ${dtSubIni} até ${dtSubFim}${etapa.responsavel ? ' • ' + this.ctrl.escapeHtml(etapa.responsavel) : ''}"
+                                  title="${this.ctrl.escapeHtml(etapa.nome)}${etapa.titulo ? ' — ' + this.ctrl.escapeHtml(etapa.titulo) : ''}: ${dtSubIni} até ${dtSubFim}${dtReplanLabel ? ' | Dt Replanejada: ' + dtReplanLabel : ''}${etapa.responsavel ? ' • ' + this.ctrl.escapeHtml(etapa.responsavel) : ''}"
                                 >
                                   ${mostrarLabelSub ? `<span class="truncate font-medium">${this.ctrl.escapeHtml(etapa.titulo || etapa.nome)}</span>` : ''}
                                 </div>

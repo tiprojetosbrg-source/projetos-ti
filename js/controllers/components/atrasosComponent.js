@@ -48,6 +48,7 @@ class AtrasosComponent {
             titulo: item.titulo || '',
             responsavel: item.responsavel,
             dataProgramada: item.prazo || '',
+            dataReplanejada: '',
             dataEntrega: item.conclusao || '',
             concluida: Boolean(item.conclusao || statusAtivNorm.includes('conclu')),
             obs: item.observacoes || '',
@@ -60,6 +61,7 @@ class AtrasosComponent {
               titulo: item.titulo || '',
               responsavel: item.responsavel,
               dataProgramada: item.etapaInicio,
+              dataReplanejada: item.etapaReplanejada || '',
               dataEntrega: item.etapaFim,
               concluida: Boolean(item.etapaFim || statusAtivNorm.includes('conclu')),
               obs: item.etapaObs || '',
@@ -85,88 +87,100 @@ class AtrasosComponent {
 
         const responsavelEtapa = et.responsavel || item.responsavel || 'Não informado';
         const dtProgStr = String(et.dataProgramada || et.Data_Programada || (!item.etapasCiclo ? item.etapaInicio : '') || '').trim();
+        const dtReplanStr = String(et.dataReplanejada || et.Data_Replanejada || (!item.etapasCiclo ? item.etapaReplanejada : '') || '').trim();
+        const temReplanejada = Boolean(dtReplanStr);
 
-        // REGRA 1: Etapa sem data programada -> Exibe no relatório
-        if (!dtProgStr) {
-          resultado.push({
-            etapaIndex: idxEtapa + 1,
-            etapaNome: et.nome,
-            etapaTitulo: et.titulo || '',
-            semData: true,
-            diasAtraso: 0,
-            dataProgramada: '',
-            dataProgramadaFormatada: 'Não informada',
-            obsEtapa: et.obs || item.etapaObs || '',
-            atividadeId: item.id,
-            atividadeTitulo: item.titulo,
-            cadeiaValor: item.cadeiaValor,
-            equipe: item.equipe,
-            prioridade: item.prioridade,
-            statusAtividade: item.status,
-            responsavel: responsavelEtapa,
-            desenvolvedor: item.desenvolvedor || 'Não informado',
-            progresso: item.progresso
-          });
+        const dataProgRaw = dtProgStr ? this.ctrl.parseData(dtProgStr) : null;
+        const dataProgValida = Boolean(dataProgRaw && !isNaN(dataProgRaw.getTime()));
+        const dProgLimpo = dataProgValida
+          ? new Date(dataProgRaw.getFullYear(), dataProgRaw.getMonth(), dataProgRaw.getDate())
+          : null;
+
+        const dataReplanRaw = dtReplanStr ? this.ctrl.parseData(dtReplanStr) : null;
+        const dataReplanValida = Boolean(dataReplanRaw && !isNaN(dataReplanRaw.getTime()));
+        const dReplanLimpo = dataReplanValida
+          ? new Date(dataReplanRaw.getFullYear(), dataReplanRaw.getMonth(), dataReplanRaw.getDate())
+          : null;
+
+        const dataReplanejadaFormatada = temReplanejada
+          ? (dataReplanValida ? this.ctrl.formatarDataBR(dtReplanStr) : dtReplanStr)
+          : '';
+
+        const montarRegistroAtraso = ({ semData, diasAtraso, dataProgramadaFormatada }) => ({
+          etapaIndex: idxEtapa + 1,
+          etapaNome: et.nome,
+          etapaTitulo: et.titulo || '',
+          semData,
+          replanejada: temReplanejada,
+          diasAtraso,
+          dataProgramada: dtProgStr,
+          dataProgramadaFormatada,
+          dataReplanejada: dtReplanStr,
+          dataReplanejadaFormatada,
+          obsEtapa: et.obs || item.etapaObs || '',
+          atividadeId: item.id,
+          atividadeTitulo: item.titulo,
+          cadeiaValor: item.cadeiaValor,
+          equipe: item.equipe,
+          prioridade: item.prioridade,
+          statusAtividade: item.status,
+          responsavel: responsavelEtapa,
+          desenvolvedor: item.desenvolvedor || 'Não informado',
+          progresso: item.progresso
+        });
+
+        // REGRA DE REPLANEJAMENTO: se Dt Replanejada estiver preenchida, consta SEMPRE como atraso
+        if (temReplanejada) {
+          let dias = 0;
+          if (dProgLimpo && dProgLimpo < hoje) {
+            dias = Math.max(1, Math.floor((hoje.getTime() - dProgLimpo.getTime()) / (1000 * 60 * 60 * 24)));
+          } else if (dReplanLimpo && dReplanLimpo < hoje) {
+            dias = Math.max(1, Math.floor((hoje.getTime() - dReplanLimpo.getTime()) / (1000 * 60 * 60 * 24)));
+          }
+          resultado.push(montarRegistroAtraso({
+            semData: !dataProgValida,
+            diasAtraso: dias,
+            dataProgramadaFormatada: dataProgValida
+              ? this.ctrl.formatarDataBR(dtProgStr)
+              : (dtProgStr || 'Não informada')
+          }));
           return;
         }
 
-        // Validação e conversão da data
-        const dataProg = this.ctrl.parseData(dtProgStr);
-        if (!dataProg || isNaN(dataProg.getTime())) {
-          resultado.push({
-            etapaIndex: idxEtapa + 1,
-            etapaNome: et.nome,
-            etapaTitulo: et.titulo || '',
+        // REGRA 1: Etapa sem data programada (ou data inválida) -> Exibe no relatório
+        if (!dtProgStr || !dataProgValida) {
+          resultado.push(montarRegistroAtraso({
             semData: true,
             diasAtraso: 0,
-            dataProgramada: dtProgStr,
-            dataProgramadaFormatada: dtProgStr || 'Não informada',
-            obsEtapa: et.obs || item.etapaObs || '',
-            atividadeId: item.id,
-            atividadeTitulo: item.titulo,
-            cadeiaValor: item.cadeiaValor,
-            equipe: item.equipe,
-            prioridade: item.prioridade,
-            statusAtividade: item.status,
-            responsavel: responsavelEtapa,
-            desenvolvedor: item.desenvolvedor || 'Não informado',
-            progresso: item.progresso
-          });
+            dataProgramadaFormatada: dtProgStr || 'Não informada'
+          }));
           return;
         }
 
         // REGRA 2: Data programada vencida (D+1 do vencimento)
-        const dProgLimpo = new Date(dataProg.getFullYear(), dataProg.getMonth(), dataProg.getDate());
         if (dProgLimpo < hoje) {
           const diffTempo = hoje.getTime() - dProgLimpo.getTime();
           const dias = Math.max(1, Math.floor(diffTempo / (1000 * 60 * 60 * 24)));
-          resultado.push({
-            etapaIndex: idxEtapa + 1,
-            etapaNome: et.nome,
-            etapaTitulo: et.titulo || '',
+          resultado.push(montarRegistroAtraso({
             semData: false,
             diasAtraso: dias,
-            dataProgramada: dtProgStr,
-            dataProgramadaFormatada: this.ctrl.formatarDataBR(dtProgStr),
-            obsEtapa: et.obs || item.etapaObs || '',
-            atividadeId: item.id,
-            atividadeTitulo: item.titulo,
-            cadeiaValor: item.cadeiaValor,
-            equipe: item.equipe,
-            prioridade: item.prioridade,
-            statusAtividade: item.status,
-            responsavel: responsavelEtapa,
-            desenvolvedor: item.desenvolvedor || 'Não informado',
-            progresso: item.progresso
-          });
+            dataProgramadaFormatada: this.ctrl.formatarDataBR(dtProgStr)
+          }));
         }
       });
     });
 
     return resultado.sort((a, b) => {
-      if (a.semData && !b.semData) return 1;
-      if (!a.semData && b.semData) return -1;
-      return b.diasAtraso - a.diasAtraso;
+      const aVencido = a.diasAtraso > 0;
+      const bVencido = b.diasAtraso > 0;
+      if (aVencido !== bVencido) return aVencido ? -1 : 1;
+      if (aVencido && bVencido) {
+        if (b.diasAtraso !== a.diasAtraso) return b.diasAtraso - a.diasAtraso;
+        if (a.replanejada !== b.replanejada) return a.replanejada ? -1 : 1;
+      }
+      if (a.replanejada !== b.replanejada) return a.replanejada ? -1 : 1;
+      if (a.semData !== b.semData) return a.semData ? 1 : -1;
+      return 0;
     });
   }
 
@@ -184,6 +198,7 @@ class AtrasosComponent {
           nome: 'Pendência',
           titulo: item.titulo || '',
           dataProgramada: item.prazo || '',
+          dataReplanejada: '',
           dataEntrega: item.conclusao || '',
           concluida: Boolean(item.conclusao || statusAtivNorm.includes('conclu')),
           obs: item.observacoes || '',
@@ -195,6 +210,7 @@ class AtrasosComponent {
             nome: item.etapa || 'Dev',
             titulo: item.titulo || '',
             dataProgramada: item.etapaInicio,
+            dataReplanejada: item.etapaReplanejada || '',
             dataEntrega: item.etapaFim,
             concluida: Boolean(item.etapaFim || statusAtivNorm.includes('conclu')),
             obs: item.etapaObs || '',
@@ -217,6 +233,9 @@ class AtrasosComponent {
       if (this._isEtapaIgnorada(et)) {
         continue;
       }
+
+      const dtReplanStr = String(et.dataReplanejada || et.Data_Replanejada || (!item.etapasCiclo ? item.etapaReplanejada : '') || '').trim();
+      if (dtReplanStr) return true;
 
       const dtProgStr = String(et.dataProgramada || et.Data_Programada || (!item.etapasCiclo ? item.etapaInicio : '') || '').trim();
       if (!dtProgStr) return true;
@@ -244,13 +263,21 @@ class AtrasosComponent {
     }
 
     if (lblMedia) {
-      const itensComAtraso = itens.filter(x => !x.semData && x.diasAtraso > 0);
+      const itensComAtraso = itens.filter(x => x.diasAtraso > 0);
+      const qtdReplanejadas = itens.filter(x => x.replanejada).length;
       const qtdSemData = itens.filter(x => x.semData).length;
+      const detalhesExtras = [];
+      if (qtdReplanejadas > 0) detalhesExtras.push(`${qtdReplanejadas} replanejada${qtdReplanejadas === 1 ? '' : 's'}`);
+      if (qtdSemData > 0) detalhesExtras.push(`${qtdSemData} sem data programada`);
+      const infoExtras = detalhesExtras.length > 0
+        ? ` <span class="text-slate-400 font-normal">(${detalhesExtras.join(' • ')})</span>`
+        : '';
 
       if (itensComAtraso.length > 0) {
         const media = Math.round(itensComAtraso.reduce((acc, curr) => acc + curr.diasAtraso, 0) / itensComAtraso.length);
-        const infoSemData = qtdSemData > 0 ? ` <span class="text-slate-400 font-normal">(${qtdSemData} sem data programada)</span>` : '';
-        lblMedia.innerHTML = `Média de atraso: <strong class="text-red-700">${media} dias</strong>${infoSemData}`;
+        lblMedia.innerHTML = `Média de atraso: <strong class="text-red-700">${media} dias</strong>${infoExtras}`;
+      } else if (qtdReplanejadas > 0) {
+        lblMedia.innerHTML = `Status: <strong class="text-rose-700">${qtdReplanejadas} etapa(s) replanejada(s) em atraso</strong>${qtdSemData > 0 ? ` <span class="text-slate-400 font-normal">(${qtdSemData} sem data programada)</span>` : ''}`;
       } else if (qtdSemData > 0) {
         lblMedia.innerHTML = `Status: <strong class="text-amber-700">${qtdSemData} etapa(s) sem data programada</strong>`;
       } else {
@@ -272,19 +299,37 @@ class AtrasosComponent {
       } else {
         container.innerHTML = itens.map(item => {
           const estiloEtapa = this.ctrl.obterEstiloEtapa(item.etapaNome);
-          const badgeAtraso = item.semData
-            ? `<span class="bg-amber-50 text-amber-800 border border-amber-300 px-2.5 py-1 rounded-full font-mono text-[11px] font-bold flex items-center gap-1.5 shadow-2xs">
-                 <i class="fa-solid fa-calendar-xmark text-amber-600 text-xs"></i>
-                 <span>Sem Data Programada</span>
+          const seloReplanejada = item.replanejada
+            ? `<span class="bg-rose-100 text-rose-800 border border-rose-300 px-2 py-1 rounded-full font-mono text-[10px] font-bold flex items-center gap-1 shadow-2xs" title="Etapa replanejada consta como atraso">
+                 <i class="fa-solid fa-calendar-day text-rose-600 text-[10px]"></i>
+                 <span>Replan: ${this.ctrl.escapeHtml(item.dataReplanejadaFormatada)}</span>
                </span>`
-            : `<span class="bg-red-50 text-red-800 border border-red-300 px-2.5 py-1 rounded-full font-mono text-[11px] font-bold flex items-center gap-1.5 shadow-2xs">
+            : '';
+
+          let badgeAtraso = '';
+          if (item.diasAtraso > 0) {
+            badgeAtraso = `<span class="bg-red-50 text-red-800 border border-red-300 px-2.5 py-1 rounded-full font-mono text-[11px] font-bold flex items-center gap-1.5 shadow-2xs">
                  <i class="fa-solid fa-clock-rotate-left text-red-600 text-xs"></i>
                  <span>+${item.diasAtraso} ${item.diasAtraso === 1 ? 'dia' : 'dias'} de atraso</span>
+               </span>${seloReplanejada}`;
+          } else if (item.replanejada) {
+            badgeAtraso = `<span class="bg-rose-50 text-rose-800 border border-rose-300 px-2.5 py-1 rounded-full font-mono text-[11px] font-bold flex items-center gap-1.5 shadow-2xs">
+                 <i class="fa-solid fa-clock-rotate-left text-rose-600 text-xs"></i>
+                 <span>Replanejada (Em Atraso)</span>
+               </span>${seloReplanejada}`;
+          } else {
+            badgeAtraso = `<span class="bg-amber-50 text-amber-800 border border-amber-300 px-2.5 py-1 rounded-full font-mono text-[11px] font-bold flex items-center gap-1.5 shadow-2xs">
+                 <i class="fa-solid fa-calendar-xmark text-amber-600 text-xs"></i>
+                 <span>Sem Data Programada</span>
                </span>`;
+          }
 
           const textoPrazo = item.semData
-            ? `<span class="text-amber-800 font-mono text-[11px]">Data Programada: <strong class="text-amber-900 underline">Não preenchida</strong></span>`
-            : `<span class="text-red-700 font-mono text-[11px]">Data Programada: <strong>${item.dataProgramadaFormatada}</strong></span>`;
+            ? `<span class="text-amber-800 font-mono text-[11px] block">Prog.: <strong class="text-amber-900 underline">Não preenchida</strong></span>`
+            : `<span class="${item.diasAtraso > 0 ? 'text-red-700' : 'text-slate-700'} font-mono text-[11px] block">Prog.: <strong>${this.ctrl.escapeHtml(item.dataProgramadaFormatada)}</strong></span>`;
+          const textoReplan = item.replanejada
+            ? `<span class="text-rose-700 font-mono text-[11px] block">Replan.: <strong>${this.ctrl.escapeHtml(item.dataReplanejadaFormatada)}</strong></span>`
+            : '';
 
           return `
             <div class="p-4 bg-white border border-slate-200 rounded-xl space-y-3 shadow-2xs hover:border-red-300 transition">
@@ -342,6 +387,7 @@ class AtrasosComponent {
                 <div class="bg-white/80 p-2 rounded-lg border border-slate-100">
                   <span class="text-slate-400 block text-[10px]">Situação do Prazo</span>
                   ${textoPrazo}
+                  ${textoReplan}
                 </div>
               </div>
 

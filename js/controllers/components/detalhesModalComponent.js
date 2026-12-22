@@ -72,6 +72,7 @@ class DetalhesModalComponent {
             prioridade: '',
             dataInicio: item.dataInicio || item.etapaInicio || '',
             dataProgramada: item.etapaInicio,
+            dataReplanejada: item.etapaReplanejada || '',
             dataEntrega: item.etapaFim,
             concluida: Boolean(item.etapaFim || item.status === 'Concluído'),
             obs: item.etapaObs
@@ -462,6 +463,7 @@ class DetalhesModalComponent {
     const normalizarData = (val) => window.DataUtils ? window.DataUtils.normalizarDataFimMes(val, '') : val;
     this.ctrl._setValue('editEtapaDataInicio', normalizarData(etapa.dataInicio || ''));
     this.ctrl._setValue('editEtapaDataProgramada', normalizarData(etapa.dataProgramada || ''));
+    this.ctrl._setValue('editEtapaDataReplanejada', normalizarData(etapa.dataReplanejada || ''));
     this.ctrl._setValue('editEtapaDataEntrega', normalizarData(etapa.dataEntrega || ''));
 
     // Checkbox de Conclusão
@@ -508,6 +510,7 @@ class DetalhesModalComponent {
     const normalizarData = (val) => window.DataUtils ? window.DataUtils.normalizarDataFimMes(val, '') : val;
     const dataInicio = normalizarData(document.getElementById('editEtapaDataInicio')?.value || '');
     const dataProgramada = normalizarData(document.getElementById('editEtapaDataProgramada')?.value || '');
+    const dataReplanejada = normalizarData(document.getElementById('editEtapaDataReplanejada')?.value || '');
     const dataEntrega = normalizarData(document.getElementById('editEtapaDataEntrega')?.value || '');
     const concluida = Boolean(document.getElementById('editEtapaConcluida')?.checked || dataEntrega);
     const obs = document.getElementById('editEtapaObs')?.value.trim() || '';
@@ -525,10 +528,19 @@ class DetalhesModalComponent {
       dependenciaEtapaNome,
       dataInicio,
       dataProgramada,
+      dataReplanejada,
       dataEntrega,
       concluida,
       obs
     };
+
+    const etapaAtivaAtual = item.etapasCiclo.find(e => !e.concluida && !(e.dataEntrega && String(e.dataEntrega).trim() !== '')) || item.etapasCiclo[item.etapasCiclo.length - 1];
+    if (etapaAtivaAtual) {
+      item.etapaDataInicio = etapaAtivaAtual.dataInicio || '';
+      item.etapaInicio = etapaAtivaAtual.dataProgramada || '';
+      item.etapaReplanejada = etapaAtivaAtual.dataReplanejada || '';
+      item.etapaFim = etapaAtivaAtual.dataEntrega || '';
+    }
 
     // Recalcula o progresso e etapa ativa da atividade principal
     this.ctrl.recalcularProgressoItem(item);
@@ -654,6 +666,8 @@ class DetalhesModalComponent {
       const peso = this.ctrl.obterPesoDaEtapa(etapa.nome);
       const estiloEtapa = this.ctrl.obterEstiloEtapa(etapa.nome);
       const isConcluida = Boolean(etapa.concluida || (etapa.dataEntrega && String(etapa.dataEntrega).trim() !== ''));
+      const temReplanejada = Boolean(etapa.dataReplanejada && String(etapa.dataReplanejada).trim() !== '');
+      const isReplanejadaAtraso = !isConcluida && temReplanejada;
       const temTitulo = Boolean(etapa.titulo && String(etapa.titulo).trim() !== '');
       const prioridadeEtapa = etapa.prioridade || '';
       const isCritica = prioridadeEtapa.includes('P0') || prioridadeEtapa.includes('P1');
@@ -662,7 +676,9 @@ class DetalhesModalComponent {
         : '<span class="inline-flex items-center gap-1 bg-slate-100 text-slate-400 border border-slate-200 px-1.5 py-0.5 rounded text-[10px] font-normal whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>Sem prioridade</span>';
       const statusBadge = isConcluida
         ? '<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0"><i class="fa-solid fa-check text-[8px]"></i> Concluída</span>'
-        : '<span class="text-[10px] font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Pendente</span>';
+        : (isReplanejadaAtraso
+          ? '<span class="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0" title="Etapa replanejada consta como atraso"><i class="fa-solid fa-clock-rotate-left text-[8px]"></i> Replanejada (Atraso)</span>'
+          : '<span class="text-[10px] font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Pendente</span>');
       const tagCritica = isCritica
         ? '<span class="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>Etapa Crítica</span>'
         : '';
@@ -674,11 +690,12 @@ class DetalhesModalComponent {
         : '';
       const dataInicioStr = etapa.dataInicio ? this.ctrl.formatarDataBR(etapa.dataInicio) : '--';
       const dataProgStr = etapa.dataProgramada ? this.ctrl.formatarDataBR(etapa.dataProgramada) : '--';
+      const dataReplanStr = temReplanejada ? this.ctrl.formatarDataBR(etapa.dataReplanejada) : '--';
       const dataEntregaStr = etapa.dataEntrega ? this.ctrl.formatarDataBR(etapa.dataEntrega) : (isConcluida ? 'Concluída' : '--');
-      const cardClasses = isCritica
+      const cardClasses = (isCritica || isReplanejadaAtraso)
         ? 'border-rose-300/80 bg-rose-50/20 ring-1 ring-rose-200/60'
         : (isConcluida ? 'border-emerald-200/90 bg-emerald-50/20' : 'border-slate-200 bg-slate-50/60');
-      const numeroClasses = isCritica
+      const numeroClasses = (isCritica || isReplanejadaAtraso)
         ? 'bg-rose-600 text-white'
         : (isConcluida ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white');
 
@@ -700,7 +717,7 @@ class DetalhesModalComponent {
               ${statusBadge}
             </div>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5 text-xs">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-0.5 text-xs">
             <div class="bg-white/80 p-2 rounded-lg border border-slate-200/60">
               <div class="text-[10px] text-slate-400 font-medium mb-0.5">Responsável</div>
               <div class="text-xs font-semibold text-slate-800 truncate">${this.ctrl.escapeHtml(etapa.responsavel || '--')}</div>
@@ -712,6 +729,10 @@ class DetalhesModalComponent {
             <div class="bg-white/80 p-2 rounded-lg border border-slate-200/60">
               <div class="text-[10px] text-slate-400 font-medium mb-0.5">Data Programada</div>
               <div class="font-mono text-xs font-semibold text-slate-800">${dataProgStr}</div>
+            </div>
+            <div class="${temReplanejada ? 'bg-rose-50/70 border-rose-200/90' : 'bg-white/80 border-slate-200/60'} p-2 rounded-lg border">
+              <div class="text-[10px] ${temReplanejada ? 'text-rose-600 font-semibold' : 'text-slate-400 font-medium'} mb-0.5">Dt Replanejada</div>
+              <div class="font-mono text-xs font-semibold ${temReplanejada ? 'text-rose-700' : 'text-slate-400'}">${dataReplanStr}</div>
             </div>
             <div class="bg-white/80 p-2 rounded-lg border border-slate-200/60">
               <div class="text-[10px] text-slate-400 font-medium mb-0.5">Data de Entrega</div>

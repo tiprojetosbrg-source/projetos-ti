@@ -37,11 +37,12 @@ class TabelaComponent {
       { id: 'responsavel', rotulo: 'Responsável', padrao: true },
       { id: 'dataInicio', rotulo: 'Data Início', padrao: false },
       { id: 'dataProgramada', rotulo: 'Data Programada', padrao: true },
+      { id: 'dataReplanejada', rotulo: 'Dt Replanejada', padrao: true },
       { id: 'dataEntrega', rotulo: 'Data de Entrega', padrao: true },
       { id: 'status', rotulo: 'Situação', padrao: true },
       { id: 'obs', rotulo: 'Observações', padrao: true }
     ];
-    this.VERSAO_SCHEMA_COLUNAS = 2;
+    this.VERSAO_SCHEMA_COLUNAS = 3;
     this.colunasMasterAtivas = this.carregarColunasSalvas(window.STORAGE_KEYS?.COLS_MASTER || 'brg_report_cols_master', this.catalogoMaster);
     this.colunasEtapasAtivas = this.carregarColunasSalvas(window.STORAGE_KEYS?.COLS_ETAPAS || 'brg_report_cols_etapas', this.catalogoEtapas);
     this._migrarColunasNovasSeNecessario();
@@ -71,7 +72,7 @@ class TabelaComponent {
     if (versaoSalva >= this.VERSAO_SCHEMA_COLUNAS) return;
 
     const novasMaster = ['tipo', 'cadeiaValor', 'area', 'etapa'];
-    const novasEtapas = ['subetapa'];
+    const novasEtapas = ['subetapa', 'dataReplanejada'];
     novasMaster.forEach(id => {
       if (!this.colunasMasterAtivas.includes(id)) this.colunasMasterAtivas.push(id);
     });
@@ -449,11 +450,13 @@ class TabelaComponent {
 
       const etapas = (item.etapasCiclo && Array.isArray(item.etapasCiclo) && item.etapasCiclo.length > 0)
         ? item.etapasCiclo
-        : [{ nome: item.etapa || '', subetapa: '', titulo: '', prioridade: '', responsavel: item.responsavel || '', dataInicio: item.etapaDataInicio || '', dataProgramada: item.etapaInicio, dataEntrega: item.etapaFim, obs: item.etapaObs }];
+        : [{ nome: item.etapa || '', subetapa: '', titulo: '', prioridade: '', responsavel: item.responsavel || '', dataInicio: item.etapaDataInicio || '', dataProgramada: item.etapaInicio, dataReplanejada: item.etapaReplanejada || '', dataEntrega: item.etapaFim, obs: item.etapaObs }];
 
       etapas.forEach((etapa, idx) => {
         const linhaObj = {};
         colsMaster.forEach(col => { linhaObj[col.rotulo] = mapearColunaMaster(col); });
+        const etConcluida = Boolean(etapa.concluida || (etapa.dataEntrega && String(etapa.dataEntrega).trim() !== ''));
+        const etReplanejada = Boolean(etapa.dataReplanejada && String(etapa.dataReplanejada).trim() !== '');
         colsEtapas.forEach(col => {
           let valEtapa = '';
           if (col.id === 'ordem') valEtapa = idx + 1;
@@ -464,8 +467,9 @@ class TabelaComponent {
           else if (col.id === 'responsavel') valEtapa = etapa.responsavel || '';
           else if (col.id === 'dataInicio') valEtapa = etapa.dataInicio || '';
           else if (col.id === 'dataProgramada') valEtapa = etapa.dataProgramada || '';
+          else if (col.id === 'dataReplanejada') valEtapa = etapa.dataReplanejada || '';
           else if (col.id === 'dataEntrega') valEtapa = etapa.dataEntrega || '';
-          else if (col.id === 'status') valEtapa = (etapa.concluida || etapa.dataEntrega) ? 'Concluída' : 'Pendente';
+          else if (col.id === 'status') valEtapa = etConcluida ? 'Concluída' : (etReplanejada ? 'Replanejada (Atraso)' : 'Pendente');
           else if (col.id === 'obs') valEtapa = etapa.obs || '';
 
           linhaObj[`[Etapa] ${col.rotulo}`] = valEtapa;
@@ -1011,6 +1015,7 @@ class TabelaComponent {
                         <th class="py-2 px-2 text-center">Prioridade</th>
                         <th class="py-2 px-2 text-center">Início</th>
                         <th class="py-2 px-2 text-center">Programada</th>
+                        <th class="py-2 px-2 text-center text-rose-700">Dt Replanejada</th>
                         <th class="py-2 px-2 text-center">Entrega</th>
                         <th class="py-2 px-2 text-center">Situação</th>
                         <th class="py-2 px-3">Observações</th>
@@ -1020,16 +1025,19 @@ class TabelaComponent {
                     <tbody class="divide-y divide-slate-100">
                       ${etapas.map((etapa, idxEtapa) => {
                         const isConcluida = Boolean(etapa.concluida || (etapa.dataEntrega && String(etapa.dataEntrega).trim() !== ''));
+                        const temReplanejada = Boolean(etapa.dataReplanejada && String(etapa.dataReplanejada).trim() !== '');
+                        const isReplanejadaAtraso = !isConcluida && temReplanejada;
                         const estiloFase = this.ctrl.obterEstiloEtapa(etapa.nome);
                         const prioBadge = etapa.prioridade 
                           ? this.ctrl.gerarBadgePrioridade(etapa.prioridade) 
                           : '<span class="text-slate-400 font-normal text-[10px]">--</span>';
                         const dtIni = etapa.dataInicio ? this.ctrl.formatarDataBR(etapa.dataInicio) : '--';
                         const dtProg = etapa.dataProgramada ? this.ctrl.formatarDataBR(etapa.dataProgramada) : '--';
+                        const dtReplan = temReplanejada ? this.ctrl.formatarDataBR(etapa.dataReplanejada) : '--';
                         const dtFim = etapa.dataEntrega ? this.ctrl.formatarDataBR(etapa.dataEntrega) : (isConcluida ? 'Concluída' : '--');
 
                         return `
-                          <tr class="hover:bg-slate-50/70 transition">
+                          <tr class="${isReplanejadaAtraso ? 'bg-rose-50/30 hover:bg-rose-50/50' : 'hover:bg-slate-50/70'} transition">
                             <td class="py-2 px-2.5 text-center font-mono font-bold text-slate-500">${idxEtapa + 1}</td>
                             <td class="py-2 px-3">
                               <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${estiloFase} whitespace-nowrap">
@@ -1051,13 +1059,18 @@ class TabelaComponent {
                             <td class="py-2 px-2 text-center font-mono text-[11px] text-slate-700 font-medium">
                               ${dtProg}
                             </td>
+                            <td class="py-2 px-2 text-center font-mono text-[11px] ${temReplanejada ? 'text-rose-700 font-bold' : 'text-slate-300'}">
+                              ${dtReplan}
+                            </td>
                             <td class="py-2 px-2 text-center font-mono text-[11px] ${isConcluida ? 'text-emerald-700 font-semibold' : 'text-slate-400'}">
                               ${dtFim}
                             </td>
                             <td class="py-2 px-2 text-center whitespace-nowrap">
                               ${isConcluida 
                                 ? '<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1"><i class="fa-solid fa-check text-[8px]"></i> Concluída</span>' 
-                                : '<span class="text-[10px] text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">Pendente</span>'}
+                                : (isReplanejadaAtraso
+                                  ? '<span class="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1" title="Etapa replanejada consta como atraso"><i class="fa-solid fa-clock-rotate-left text-[8px]"></i> Replanejada</span>'
+                                  : '<span class="text-[10px] text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">Pendente</span>')}
                             </td>
                             <td class="py-2 px-3 text-slate-600 text-[11px] italic truncate max-w-xs" title="${this.ctrl.escapeHtml(etapa.obs || '')}">
                               ${this.ctrl.escapeHtml(etapa.obs || '--')}

@@ -262,6 +262,7 @@ class AtividadeFormComponent {
         dependenciaEtapaNome: '',
         dataInicio: hojeISO,
         dataProgramada: hojeISO,
+        dataReplanejada: '',
         dataEntrega: '',
         concluida: false,
         obs: ''
@@ -310,6 +311,7 @@ class AtividadeFormComponent {
               </span>
               <span class="font-semibold text-slate-800 text-xs">Etapa ${index + 1}</span>
               ${isCritica ? '<span class="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>Etapa Crítica</span>' : ''}
+              ${(!et.concluida && et.dataReplanejada) ? '<span class="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1" title="Etapa com Dt Replanejada conta como atraso"><i class="fa-solid fa-clock-rotate-left text-[9px]"></i>Replanejada (Atraso)</span>' : ''}
               ${et.concluida ? '<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Concluída</span>' : ''}
             </div>
             <div class="flex items-center gap-2">
@@ -457,7 +459,7 @@ class AtividadeFormComponent {
           </div>
 
           <!-- LINHA DE DATAS -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-0.5">
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-0.5">
             <div>
               <label class="block text-slate-600 font-medium text-[11px] mb-1">Data Início</label>
               <input
@@ -474,6 +476,19 @@ class AtividadeFormComponent {
                 value="${et.dataProgramada || ''}"
                 onchange="app.aoAlterarDataProgramadaEtapa(${index}, this.value)"
                 class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white text-slate-800 font-mono text-[11px] shadow-2xs"
+              >
+            </div>
+            <div>
+              <label class="block text-rose-700 font-medium text-[11px] mb-1 flex items-center justify-between" title="Se preenchida, a etapa constará como em atraso mesmo sendo replanejada">
+                <span>Dt Replanejada</span>
+                ${et.dataReplanejada ? '<span class="text-rose-600 text-[9px] font-bold">Atraso</span>' : '<span class="text-slate-400 text-[9px] font-normal">Opcional</span>'}
+              </label>
+              <input
+                type="date"
+                value="${et.dataReplanejada || ''}"
+                onchange="app.aoAlterarDataReplanejadaEtapa(${index}, this.value)"
+                title="Preencher Dt Replanejada sinaliza atraso nesta etapa"
+                class="w-full px-2.5 py-1.5 border ${et.dataReplanejada ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'} rounded-lg outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 text-slate-800 font-mono text-[11px] shadow-2xs"
               >
             </div>
             <div>
@@ -562,6 +577,13 @@ class AtividadeFormComponent {
     this.salvarRascunhoForm();
   }
 
+  aoAlterarDataReplanejadaEtapa(index, valor) {
+    if (!this.etapasFormAtual[index]) return;
+    this.etapasFormAtual[index].dataReplanejada = valor;
+    this.renderizarEtapasForm();
+    this.salvarRascunhoForm();
+  }
+
   aoAlterarDataEntregaEtapa(index, valor) {
     if (!this.etapasFormAtual[index]) return;
     this.etapasFormAtual[index].dataEntrega = valor;
@@ -605,6 +627,7 @@ class AtividadeFormComponent {
       responsavel: '',
       dataInicio: dataInicioSugerida,
       dataProgramada: dataInicioSugerida,
+      dataReplanejada: '',
       dataEntrega: '',
       concluida: false,
       obs: ''
@@ -804,7 +827,8 @@ class AtividadeFormComponent {
         titulo: et.titulo || '',
         prioridade: et.prioridade || '',
         responsavel: et.responsavel || '',
-        dataInicio: et.dataInicio || et.dataProgramada || ''
+        dataInicio: et.dataInicio || et.dataProgramada || '',
+        dataReplanejada: et.dataReplanejada || ''
       }));
     } else {
       this.etapasFormAtual = [{
@@ -815,6 +839,7 @@ class AtividadeFormComponent {
         responsavel: item.responsavel || '',
         dataInicio: item.dataInicio || item.etapaInicio || '',
         dataProgramada: item.etapaInicio || '',
+        dataReplanejada: item.etapaReplanejada || '',
         dataEntrega: item.etapaFim || '',
         concluida: Boolean(item.etapaFim || this.ctrl.normalizarStatus(item.status) === 'Concluído'),
         obs: item.etapaObs || ''
@@ -1072,6 +1097,7 @@ class AtividadeFormComponent {
       responsavel: '',
       dataInicio: hojeISO,
       dataProgramada: hojeISO,
+      dataReplanejada: '',
       dataEntrega: '',
       concluida: false,
       obs: ''
@@ -1289,15 +1315,17 @@ class AtividadeFormComponent {
       dependenciaEtapaNome: e.dependenciaEtapaNome || '',
       dataInicio: e.dataInicio || '',
       dataProgramada: e.dataProgramada || '',
+      dataReplanejada: e.dataReplanejada || '',
       dataEntrega: e.dataEntrega || '',
       concluida: Boolean(e.concluida),
       obs: e.obs || ''
     }));
 
-    const etapaAtiva = etapasSalvar.find(e => !e.concluida) || etapasSalvar[etapasSalvar.length - 1] || { nome: 'Dev', dataInicio: '', dataProgramada: '', dataEntrega: '', obs: '', prioridade: '' };
+    const etapaAtiva = etapasSalvar.find(e => !e.concluida) || etapasSalvar[etapasSalvar.length - 1] || { nome: 'Dev', dataInicio: '', dataProgramada: '', dataReplanejada: '', dataEntrega: '', obs: '', prioridade: '' };
     const etapa = etapaAtiva.nome;
     const etapaDataInicio = etapaAtiva.dataInicio || '';
     const etapaInicio = etapaAtiva.dataProgramada || '';
+    const etapaReplanejada = etapaAtiva.dataReplanejada || '';
     const etapaFim = etapaAtiva.dataEntrega || '';
     const etapaObs = etapaAtiva.obs || (etapasSalvar.find(e => e.obs && e.obs.trim())?.obs || '');
 
@@ -1331,7 +1359,7 @@ class AtividadeFormComponent {
         id, titulo, macroCadeiaValor, cadeiaValor, area, equipe, prioridade, status,
         responsavel, liderTechProtheus, liderTechWebtrade, desenvolvedor,
         prazoInicio, prazo, conclusao, progresso, etapa,
-        etapaDataInicio, etapaInicio, etapaFim, etapaObs,
+        etapaDataInicio, etapaInicio, etapaReplanejada, etapaFim, etapaObs,
         etapasCiclo: etapasSalvar, tipo: 'Projeto', projetoId: ''
       };
 
@@ -1635,6 +1663,7 @@ class AtividadeFormComponent {
         etapa: '',
         etapaDataInicio: '',
         etapaInicio: '',
+        etapaReplanejada: '',
         etapaFim: '',
         etapaObs: '',
         observacoes,

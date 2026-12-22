@@ -964,7 +964,7 @@ class AppController {
       'aoMudarTipoDependenciaModalRapida', 'aoMudarAtividadeDependenciaModalRapida',
       'atualizarEstadoBotaoProximaEtapa', 'renderizarEtapasForm',
       'aoAlterarDataInicioEtapa', 'aoAlterarTituloEtapa', 'aoAlternarConclusaoEtapa',
-      'aoAlterarNomeEtapa', 'aoAlterarDataProgramadaEtapa', 'aoAlterarDataEntregaEtapa',
+      'aoAlterarNomeEtapa', 'aoAlterarDataProgramadaEtapa', 'aoAlterarDataReplanejadaEtapa', 'aoAlterarDataEntregaEtapa',
       'aoAlterarObsEtapa', 'aoAlterarPrioridadeEtapa', 'aoAlterarResponsavelEtapa',
       'aoAlterarTipoDependenciaEtapaForm', 'aoAlterarAtividadeDependenciaEtapaForm', 'aoAlterarEtapaDependenciaEtapaForm',
       'adicionarNovaEtapaSequencial', 'abrirModalForm', 'abrirModalEdicao',

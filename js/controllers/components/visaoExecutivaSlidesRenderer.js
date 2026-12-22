@@ -208,7 +208,8 @@ const VisaoExecutivaSlidesRenderer = {
       if (pendentesEt.length > 0) {
         totalEtapasFuturas += pendentesEt.length;
         pendentesEt.forEach(e => {
-          if (e.dataProgramada) prazosFuturos.push(e.dataProgramada);
+          const dtFutura = e.dataReplanejada || e.dataProgramada;
+          if (dtFutura) prazosFuturos.push(dtFutura);
         });
       } else {
         totalEtapasFuturas += 1;
@@ -263,28 +264,34 @@ const VisaoExecutivaSlidesRenderer = {
         const itensRegulares = [];
 
         pendentes.forEach(it => {
-          // Obtém a data programada da etapa em aberto ou da atividade geral
+          // Obtém a data programada e replanejada da etapa em aberto ou da atividade geral
           let dtProgRaw = '';
+          let dtReplanRaw = '';
           if (it.etapasCiclo && Array.isArray(it.etapasCiclo)) {
             const etapaPendente = it.etapasCiclo.find(e => !e.concluida && !(e.dataEntrega && String(e.dataEntrega).trim() !== ''));
-            if (etapaPendente && etapaPendente.dataProgramada) {
-              dtProgRaw = etapaPendente.dataProgramada;
+            if (etapaPendente) {
+              if (etapaPendente.dataProgramada) dtProgRaw = etapaPendente.dataProgramada;
+              if (etapaPendente.dataReplanejada) dtReplanRaw = etapaPendente.dataReplanejada;
             }
           }
           if (!dtProgRaw) {
             dtProgRaw = it.prazo || it.etapaInicio || '';
           }
+          if (!dtReplanRaw && !it.etapasCiclo && it.etapaReplanejada) {
+            dtReplanRaw = it.etapaReplanejada;
+          }
 
           const dPrazo = parseDataPrazo(dtProgRaw);
+          const temReplanejada = Boolean(String(dtReplanRaw || '').trim());
 
           // REGRA DE ATRASO:
-          // Atrasada APENAS se a data programada for menor que a data de corte do período
-          const estaRealmenteAtrasada = Boolean(dPrazo && dPrazo < dataLimiteComparacao);
+          // Atrasada se possuir Dt Replanejada OU se a data programada for menor que a data de corte do período
+          const estaRealmenteAtrasada = Boolean(temReplanejada || (dPrazo && dPrazo < dataLimiteComparacao));
 
           if (estaRealmenteAtrasada) {
-            itensComAtraso.push({ item: it, dtPrazo: dPrazo, atrasada: true });
+            itensComAtraso.push({ item: it, dtPrazo: dPrazo, atrasada: true, replanejada: temReplanejada, dtReplanRaw });
           } else {
-            itensRegulares.push({ item: it, dtPrazo: dPrazo, atrasada: false });
+            itensRegulares.push({ item: it, dtPrazo: dPrazo, atrasada: false, replanejada: false, dtReplanRaw: '' });
           }
         });
 
@@ -335,13 +342,16 @@ const VisaoExecutivaSlidesRenderer = {
             dtProgRaw = it.prazo || it.etapaInicio || '';
           }
           const dtProgramada = dtProgRaw ? this.ctrl.formatarDataBR(dtProgRaw) : 'A definir';
+          const dtReplanejada = obj.dtReplanRaw ? this.ctrl.formatarDataBR(obj.dtReplanRaw) : '';
 
           return {
             id: it.id,
             titulo: it.titulo,
             responsavel: respEncontrado || 'Não informado',
             dataProgramada: dtProgramada,
-            atrasado: Boolean(obj.atrasada)
+            dataReplanejada: dtReplanejada,
+            atrasado: Boolean(obj.atrasada),
+            replanejado: Boolean(obj.replanejada)
           };
         });
       }
@@ -359,15 +369,26 @@ const VisaoExecutivaSlidesRenderer = {
     if (this.incluirRiscosAtraso) {
       atrasosDesteGrupo.forEach(at => {
         if (!riscos.some(r => r.iniciativa === at.atividadeTitulo)) {
+          let motivoAtraso = '';
+          if (at.replanejada && at.diasAtraso > 0) {
+            motivoAtraso = `Etapa "${at.etapaNome}" replanejada para ${at.dataReplanejadaFormatada} (${at.diasAtraso} dias de atraso sobre a data programada). ${at.obsEtapa || ''}`;
+          } else if (at.replanejada) {
+            motivoAtraso = `Etapa "${at.etapaNome}" replanejada para ${at.dataReplanejadaFormatada} (consta como atraso por replanejamento). ${at.obsEtapa || ''}`;
+          } else if (at.semData) {
+            motivoAtraso = `Etapa "${at.etapaNome}" sem data programada definida. ${at.obsEtapa || ''}`;
+          } else {
+            motivoAtraso = `Etapa "${at.etapaNome}" com ${at.diasAtraso} dias de atraso. ${at.obsEtapa || ''}`;
+          }
+
           riscos.push({
             id: `atraso_${at.atividadeId}_${at.etapaIndex}`,
             categoria: 'Risco',
             impacto: at.prioridade?.includes('P0') ? 'Alto' : 'Médio',
             iniciativa: at.atividadeTitulo,
-            motivo: `Etapa "${at.etapaNome}" com ${at.diasAtraso} dias de atraso. ${at.obsEtapa || ''}`,
+            motivo: motivoAtraso.trim(),
             responsavel: at.responsavel,
-            prazo: at.dataProgramadaFormatada || '--',
-            tipo: 'ATRASO DE PRAZO'
+            prazo: at.replanejada ? `Replan: ${at.dataReplanejadaFormatada}` : (at.dataProgramadaFormatada || '--'),
+            tipo: at.replanejada ? 'REPLANEJAMENTO / ATRASO' : 'ATRASO DE PRAZO'
           });
         }
       });
@@ -1193,7 +1214,8 @@ const VisaoExecutivaSlidesRenderer = {
                                       ${b.responsavel ? `<span>${this.ctrl.escapeHtml(b.responsavel)}</span>` : ''}
                                       ${b.responsavel && b.dataProgramada ? '<span class="text-slate-300">•</span>' : ''}
                                       ${b.dataProgramada ? `<span>Prog: ${this.ctrl.escapeHtml(b.dataProgramada)}</span>` : ''}
-                                      ${b.atrasado ? '<span class="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 border border-rose-200 font-sans font-bold text-[9px] whitespace-nowrap">Atrasado</span>' : ''}
+                                      ${b.dataReplanejada ? `<span class="text-rose-700 font-semibold">• Replan: ${this.ctrl.escapeHtml(b.dataReplanejada)}</span>` : ''}
+                                      ${b.atrasado ? `<span class="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 border border-rose-200 font-sans font-bold text-[9px] whitespace-nowrap">${b.replanejado ? 'Atrasado (Replan.)' : 'Atrasado'}</span>` : ''}
                                     </div>
                                   ` : ''}
                                 </div>

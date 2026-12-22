@@ -159,12 +159,14 @@ const DataUtils = {
         titulo: this.sanitizarTextoLegado(et.titulo || ''),
         prioridade: et.prioridade ? this.normalizarPrioridade(et.prioridade, '') : '',
         responsavel: this.sanitizarTextoLegado(et.responsavel || ''),
+        dataReplanejada: et.dataReplanejada ? this.normalizarDataFimMes(et.dataReplanejada, '') : '',
         obs: this.sanitizarTextoLegado(et.obs || '').slice(0, 500),
         concluida: Boolean(et.concluida || (et.dataEntrega && String(et.dataEntrega).trim() !== ''))
       }));
     } else {
       base.etapasCiclo = null;
     }
+    base.etapaReplanejada = base.etapaReplanejada ? this.normalizarDataFimMes(base.etapaReplanejada, '') : '';
 
     if (Array.isArray(base.checklistPendencia)) {
       base.checklistPendencia = base.checklistPendencia

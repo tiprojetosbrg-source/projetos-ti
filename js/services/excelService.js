@@ -178,6 +178,7 @@ class ExcelService {
       'Subetapa': this._obterSubetapaAtiva(item),
       'Data_Inicio': item.etapaDataInicio || '',
       'Data_Programada': item.etapaInicio || '',
+      'Dt_Replanejada': item.etapaReplanejada || '',
       'Data_Conclusao': item.etapaFim || '',
       'Etapa_Obs': item.etapaObs || '',
       'Observacoes': item.observacoes || '',
@@ -208,6 +209,7 @@ class ExcelService {
       { wch: 18 }, // Subetapa
       { wch: 16 }, // Data_Inicio
       { wch: 16 }, // Data_Programada
+      { wch: 16 }, // Dt_Replanejada
       { wch: 16 }, // Data_Conclusao
       { wch: 35 }, // Etapa_Obs
       { wch: 35 }, // Observacoes
@@ -235,6 +237,7 @@ class ExcelService {
       'Subetapa_Atual': this._obterSubetapaAtiva(item),
       'Data_Inicio': item.etapaDataInicio || '',
       'Data_Programada': item.etapaInicio || '',
+      'Dt_Replanejada': item.etapaReplanejada || '',
       'Data_Conclusao': item.etapaFim || '',
       'Observacoes_Etapa': item.etapaObs || '',
       'Observacoes': item.observacoes || '',
@@ -267,6 +270,7 @@ class ExcelService {
       { wch: 18 }, // Subetapa_Atual
       { wch: 16 }, // Data_Inicio
       { wch: 16 }, // Data_Programada
+      { wch: 16 }, // Dt_Replanejada
       { wch: 16 }, // Data_Conclusao
       { wch: 35 }, // Observacoes_Etapa
       { wch: 35 }, // Observacoes
@@ -443,29 +447,46 @@ class ExcelService {
     const hojeFormatado = window.DataUtils ? window.DataUtils.obterDataHojeISO() : new Date().toISOString().split('T')[0];
     const nome = nomeArquivo || `Relatorio_Etapas_Atrasadas_${hojeFormatado}.xlsx`;
 
-    const linhas = (itensAtrasados || []).map(item => ({
-      'Etapa': item.etapaNome,
-      'Titulo_Etapa': item.etapaTitulo || item.etapaNome,
-      'Situacao_Prazo': item.semData ? 'Sem data programada' : `${item.diasAtraso} dias de atraso`,
-      'Data_Programada': item.dataProgramadaFormatada || (item.dataProgramada ? (window.DataUtils ? window.DataUtils.formatarDataBR(item.dataProgramada) : item.dataProgramada) : 'Não informada'),
-      'ID_Atividade': item.atividadeId,
-      'Atividade_Vinculada': item.atividadeTitulo,
-      'Prioridade': item.prioridade,
-      'Status_Atividade': item.statusAtividade,
-      'Projetos_Frentes': item.cadeiaValor,
-      'Equipe': item.equipe,
-      'Responsavel_Etapa': item.responsavel,
-      'Desenvolvedor': item.desenvolvedor,
-      'Progresso_Atividade': `${item.progresso}%`,
-      'Observacoes_Etapa': item.obsEtapa || 'Sem observações registradas'
-    }));
+    const linhas = (itensAtrasados || []).map(item => {
+      let situacaoPrazo = '';
+      if (item.replanejada && item.diasAtraso > 0) {
+        situacaoPrazo = `${item.diasAtraso} dias de atraso (Replanejada)`;
+      } else if (item.replanejada && item.semData) {
+        situacaoPrazo = 'Sem data programada (Replanejada)';
+      } else if (item.replanejada) {
+        situacaoPrazo = 'Replanejada (Em atraso)';
+      } else if (item.semData) {
+        situacaoPrazo = 'Sem data programada';
+      } else {
+        situacaoPrazo = `${item.diasAtraso} dias de atraso`;
+      }
+
+      return {
+        'Etapa': item.etapaNome,
+        'Titulo_Etapa': item.etapaTitulo || item.etapaNome,
+        'Situacao_Prazo': situacaoPrazo,
+        'Replanejada': item.replanejada ? 'Sim' : 'Não',
+        'Data_Programada': item.dataProgramadaFormatada || (item.dataProgramada ? (window.DataUtils ? window.DataUtils.formatarDataBR(item.dataProgramada) : item.dataProgramada) : 'Não informada'),
+        'Dt_Replanejada': item.dataReplanejadaFormatada || (item.dataReplanejada ? (window.DataUtils ? window.DataUtils.formatarDataBR(item.dataReplanejada) : item.dataReplanejada) : '--'),
+        'ID_Atividade': item.atividadeId,
+        'Atividade_Vinculada': item.atividadeTitulo,
+        'Prioridade': item.prioridade,
+        'Status_Atividade': item.statusAtividade,
+        'Projetos_Frentes': item.cadeiaValor,
+        'Equipe': item.equipe,
+        'Responsavel_Etapa': item.responsavel,
+        'Desenvolvedor': item.desenvolvedor,
+        'Progresso_Atividade': `${item.progresso}%`,
+        'Observacoes_Etapa': item.obsEtapa || 'Sem observações registradas'
+      };
+    });
 
     const ws = XLSX.utils.json_to_sheet(linhas);
     ws['!cols'] = [
-      { wch: 18 }, { wch: 30 }, { wch: 22 }, { wch: 16 },
-      { wch: 14 }, { wch: 42 }, { wch: 14 }, { wch: 16 },
-      { wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
-      { wch: 14 }, { wch: 45 }
+      { wch: 18 }, { wch: 30 }, { wch: 30 }, { wch: 14 },
+      { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 42 },
+      { wch: 14 }, { wch: 16 }, { wch: 20 }, { wch: 18 },
+      { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 45 }
     ];
 
     const wb = XLSX.utils.book_new();
@@ -587,6 +608,7 @@ class ExcelService {
         etapa: tipo === 'Pendência' ? '' : etapaNormalizada,
         etapaDataInicio: String(row.Data_Inicio || row.DataInicio || rowDet.Data_Inicio || ''),
         etapaInicio: String(row.Data_Programada || row.Etapa_Inicio || rowDet.Data_Programada || ''),
+        etapaReplanejada: String(row.Dt_Replanejada || row.Data_Replanejada || row.Etapa_Replanejada || rowDet.Dt_Replanejada || rowDet.Data_Replanejada || ''),
         etapaFim: String(row.Data_Conclusao || row.Etapa_Fim || rowDet.Data_Conclusao || ''),
         etapaObs: obs,
         observacoes,

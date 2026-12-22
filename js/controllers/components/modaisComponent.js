@@ -83,7 +83,7 @@ class ModaisComponent {
       'aoAlterarEtapaDependenciaEtapaForm', 'atualizarEstadoBotaoProximaEtapa',
       'renderizarEtapasForm', 'aoAlterarPrioridadeEtapa', 'aoAlterarResponsavelEtapa',
       'aoAlterarDataInicioEtapa', 'aoAlterarTituloEtapa', 'aoAlternarConclusaoEtapa',
-      'aoAlterarNomeEtapa', 'aoAlterarSubetapaEtapa', 'aoAlterarDataProgramadaEtapa',
+      'aoAlterarNomeEtapa', 'aoAlterarSubetapaEtapa', 'aoAlterarDataProgramadaEtapa', 'aoAlterarDataReplanejadaEtapa',
       'aoAlterarDataEntregaEtapa', 'aoAlterarObsEtapa', 'adicionarNovaEtapaSequencial',
       'atualizarObrigatoriedadeDatasPorStatus', 'alternarAbaForm', 'iniciarNovaPendenciaDoProjeto',
       'selecionarPendenciaVinculada', 'prepararNovaPendenciaVinculada', 'aoAlterarProjetoVinculadoPendencia',
@@ -204,7 +204,7 @@ class ModaisComponent {
         `;
       }).join('');
     } else if (this.abaPreviewAtual === 'tb_Detalhes_ID') {
-      formulaBar.innerText = '=TABLE[tb_Detalhes_ID] (ID, Atividade, Etapa_Atual, Dt_Inicio, Dt_Programada, Dt_Conclusao, Obs, Progresso_Pct)';
+      formulaBar.innerText = '=TABLE[tb_Detalhes_ID] (ID, Atividade, Etapa_Atual, Dt_Inicio, Dt_Programada, Dt_Replanejada, Dt_Conclusao, Obs, Progresso_Pct)';
       thead.innerHTML = `
         <tr>
           <th class="w-10 py-1 bg-slate-200 text-center border-r border-slate-200">#</th>
@@ -213,9 +213,10 @@ class ModaisComponent {
           <th class="w-20 py-1 px-2 border-r border-slate-200 text-center">C (Etapa)</th>
           <th class="w-24 py-1 px-2 border-r border-slate-200 text-center">D (Dt Inicio)</th>
           <th class="w-24 py-1 px-2 border-r border-slate-200 text-center">E (Dt Programada)</th>
-          <th class="w-24 py-1 px-2 border-r border-slate-200 text-center">F (Dt Conclusão)</th>
-          <th class="w-48 py-1 px-2 border-r border-slate-200 text-left">G (Observações)</th>
-          <th class="w-16 py-1 px-2 text-right">H (%)</th>
+          <th class="w-24 py-1 px-2 border-r border-slate-200 text-center">F (Dt Replanejada)</th>
+          <th class="w-24 py-1 px-2 border-r border-slate-200 text-center">G (Dt Conclusão)</th>
+          <th class="w-48 py-1 px-2 border-r border-slate-200 text-left">H (Observações)</th>
+          <th class="w-16 py-1 px-2 text-right">I (%)</th>
         </tr>
       `;
       tbody.innerHTML = (this.ctrl.bancoDados || []).map((item, index) => `
@@ -226,6 +227,7 @@ class ModaisComponent {
           <td class="py-1 px-2 border-r border-slate-200 text-center font-semibold text-emerald-800">${this.ctrl.escapeHtml(item.etapa || 'Dev')}</td>
           <td class="py-1 px-2 border-r border-slate-200 text-center font-mono text-[10px]">${item.etapaDataInicio || '-'}</td>
           <td class="py-1 px-2 border-r border-slate-200 text-center font-mono text-[10px]">${item.etapaInicio || '-'}</td>
+          <td class="py-1 px-2 border-r border-slate-200 text-center font-mono text-[10px] ${item.etapaReplanejada ? 'text-rose-700 font-semibold' : ''}">${item.etapaReplanejada || '-'}</td>
           <td class="py-1 px-2 border-r border-slate-200 text-center font-mono text-[10px]">${item.etapaFim || '-'}</td>
           <td class="py-1 px-2 border-r border-slate-200 text-slate-600 truncate" title="${this.ctrl.escapeHtml(item.etapaObs || '')}">${this.ctrl.escapeHtml(item.etapaObs || '-')}</td>
           <td class="py-1 px-2 text-right font-mono text-emerald-700">${item.progresso}%</td>

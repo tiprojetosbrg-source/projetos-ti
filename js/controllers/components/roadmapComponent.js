@@ -550,6 +550,7 @@ class RoadmapComponent {
   obterCorBarraSubEtapa(etapa) {
     const isConcluida = Boolean(etapa.concluida || (etapa.dataEntrega && String(etapa.dataEntrega).trim() !== ''));
     if (isConcluida) return 'bg-emerald-600 text-white';
+    if (etapa.dataReplanejada && String(etapa.dataReplanejada).trim() !== '') return 'bg-rose-500 text-white';
 
     const nome = (etapa.nome || '').toLowerCase();
     if (nome.includes('planej')) return 'bg-sky-500 text-white';
@@ -803,13 +804,17 @@ class RoadmapComponent {
 
             const utils = window.DataUtils;
             const rawIni = etapa.dataProgramada || etapa.Data_Programada || etapa.etapaInicio || etapa.dataInicio || dtIni;
+            const rawReplan = String(etapa.dataReplanejada || etapa.Data_Replanejada || '').trim();
             const rawFim = etapa.dataEntrega || etapa.Data_Conclusao || etapa.etapaFim || etapa.dataFim || '';
+            const isReplanejada = !isConcluida && Boolean(rawReplan);
 
             let subDtIni = utils ? utils.normalizarMesAno(rawIni, dtIni) : rawIni;
             let subDtFim = '';
 
             if (isConcluida && rawFim) {
               subDtFim = utils ? utils.normalizarMesAno(rawFim, subDtIni) : rawFim;
+            } else if (isReplanejada) {
+              subDtFim = utils ? utils.normalizarMesAno(rawReplan, subDtIni) : rawReplan;
             } else {
               subDtFim = subDtIni;
             }
@@ -823,7 +828,7 @@ class RoadmapComponent {
             const posSub = this.calcularPosicionamentoRoadmap(subDtIni, subDtFim);
 
             const subRowEsq = document.createElement('div');
-            subRowEsq.className = 'h-9 min-h-[36px] max-h-[36px] pl-6 pr-2.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-xs hover:bg-slate-100/90 transition cursor-pointer shrink-0 box-border group/sub';
+            subRowEsq.className = `h-9 min-h-[36px] max-h-[36px] pl-6 pr-2.5 ${isReplanejada ? 'bg-rose-50/60' : 'bg-slate-50/80'} border-b border-slate-100 flex items-center justify-between text-xs hover:bg-slate-100/90 transition cursor-pointer shrink-0 box-border group/sub`;
             subRowEsq.onclick = () => this.ctrl.abrirModalDetalhesId(item.id);
             subRowEsq.innerHTML = `
               <div class="flex items-center gap-1.5 min-w-0">
@@ -838,7 +843,9 @@ class RoadmapComponent {
               <div class="shrink-0 text-[10px] font-mono">
                 ${isConcluida 
                   ? '<span class="text-emerald-700 font-semibold"><i class="fa-solid fa-check text-[8px]"></i> Pronta</span>' 
-                  : '<span class="text-slate-400">Pendente</span>'}
+                  : (isReplanejada
+                    ? `<span class="text-rose-700 font-semibold" title="Dt Replanejada: ${this.ctrl.escapeHtml(this.ctrl.formatarDataBR(rawReplan))} (em atraso)"><i class="fa-solid fa-clock-rotate-left text-[8px]"></i> Replan.</span>`
+                    : '<span class="text-slate-400">Pendente</span>')}
               </div>
             `;
             colEsquerda.appendChild(subRowEsq);
@@ -867,12 +874,14 @@ class RoadmapComponent {
               subBarWrapper.style.width = `${posSub.widthPct}%`;
 
               const corBarraEtapa = this.obterCorBarraSubEtapa(etapa);
+              const infoReplanTooltip = rawReplan ? ` | Dt Replanejada: ${this.ctrl.formatarDataBR(rawReplan)}` : '';
+              const statusTooltip = isConcluida ? 'Concluída' : (isReplanejada ? 'Replanejada - Em Atraso' : 'Pendente');
 
               subBarWrapper.innerHTML = `
                 <div 
                   onclick="app.abrirModalDetalhesId('${this.ctrl.escapeAttrJs(item.id)}')"
                   class="roadmap-bar h-6 rounded-md ${corBarraEtapa} shadow-2xs flex items-center justify-between px-2 cursor-pointer relative overflow-hidden select-none"
-                  title="Etapa: ${this.ctrl.escapeHtml(etapa.nome)} - ${this.ctrl.escapeHtml(tituloEtapa)} [${this.ctrl.formatarMesAno(subDtIni)} a ${this.ctrl.formatarMesAno(subDtFim)}] (${isConcluida ? 'Concluída' : 'Pendente'})"
+                  title="Etapa: ${this.ctrl.escapeHtml(etapa.nome)} - ${this.ctrl.escapeHtml(tituloEtapa)} [${this.ctrl.formatarMesAno(subDtIni)} a ${this.ctrl.formatarMesAno(subDtFim)}]${this.ctrl.escapeHtml(infoReplanTooltip)} (${statusTooltip})"
                 >
                   <span class="text-[10px] font-medium truncate relative z-10 flex items-center gap-1.5">
                     <span class="font-mono text-[9px] opacity-80">${idxEtapa + 1}.</span>

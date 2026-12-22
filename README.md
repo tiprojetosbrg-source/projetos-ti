@@ -86,7 +86,7 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
 - **Formulário em abas (Projetos e Pendências)** com IDs e estados de edição completamente independentes entre si.
 - **Metadados completos do Projeto**: ID, Título, Cadeia de Valor (Pai), Projeto/Frente, Área, Equipe, Prioridade, Status, Responsável, Time Técnico (**Líder Tech Protheus**, **Líder Tech Webtrade**, **Desenvolvedor**), Prazo Início, Prazo Programado, Conclusão Efetiva e Progresso (%).
 - **Trilha de Etapas Sequenciais**:
-  - Cadastro de múltiplas etapas com: **Título da Etapa**, **Macro Etapa**, **Subetapa**, **Prioridade** (com alerta visual para etapas críticas P0/P1), **Responsável**, **Data Início**, **Data Programada**, **Data de Entrega**, **Checkbox de Conclusão**, **Observações** (até 500 caracteres) e **Vínculo de Dependência**.
+  - Cadastro de múltiplas etapas com: **Título da Etapa**, **Macro Etapa**, **Subetapa**, **Prioridade** (com alerta visual para etapas críticas P0/P1), **Responsável**, **Data Início**, **Data Programada**, **Dt Replanejada** (opcional — ao preenchê-la, a etapa é sinalizada como em atraso), **Data de Entrega**, **Checkbox de Conclusão**, **Observações** (até 500 caracteres) e **Vínculo de Dependência**.
   - **Dependências entre etapas**: suporte a vínculo **Predecessora (Depende de)** ou **Antecessora (Libera)** apontando para outra etapa da mesma atividade ou de qualquer outra atividade cadastrada.
   - Reordenação de etapas (setas cima/baixo), adição sequencial assistida e remoção individual.
 - **Seletor personalizado de Mês/Ano** restrito aos anos configurados no sistema, com atalhos *Mês atual*, *Limpar* e *Fechar*.
@@ -105,7 +105,7 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
 ### 1.6 Modal de Detalhes e Edição Rápida de Etapa
 - **Visão consolidada da atividade**: metadados, progresso visual, time técnico (para Projetos), observações, checklist interativo (para Pendências), atalho clicável para o **Projeto Vinculado** (em Pendências) e lista de **Pendências Vinculadas** (em Projetos).
 - **Filtro interno de etapas**: busca por texto, filtro por **Prioridade** (incluindo *Críticas* e *Sem prioridade*) e filtro por **Fase / Macro Etapa**, com contador dinâmico de etapas e etapas críticas.
-- **Modal de Edição Rápida de Etapa Individual**: permite editar todos os campos de uma etapa específica (título, fase, subetapa, prioridade, responsável, dependência, datas, conclusão e observações) diretamente da tabela expandida, recalculando automaticamente o projeto e sincronizando no Firebase.
+- **Modal de Edição Rápida de Etapa Individual**: permite editar todos os campos de uma etapa específica (título, fase, subetapa, prioridade, responsável, dependência, datas incluindo **Dt Replanejada**, conclusão e observações) diretamente da tabela expandida, recalculando automaticamente o projeto e sincronizando no Firebase.
 
 ### 1.7 Atualização em Massa (De × Para)
 - **Seleção granular em árvore (Atividade → Etapas)**:
@@ -114,7 +114,7 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
   - Atalhos rápidos: *Expandir/Recolher etapas*, *Filtradas da tabela*, *Todas* e *Limpar*.
 - **Construtor de múltiplas regras De × Para**:
   - **Nível Atividade**: Cadeia de Valor, Projetos, Área, Equipe, Status Geral, Prioridade, Responsável, Líder Tech Protheus, Líder Tech Webtrade, Desenvolvedor, Data Início, Prazo Programado e Conclusão Efetiva.
-  - **Nível Etapa**: Situação da Etapa (Pendente/Concluída), Macro Etapa, Subetapa, Prioridade da Etapa, Responsável da Etapa, Data Início, Data Programada e Data de Entrega.
+  - **Nível Etapa**: Situação da Etapa (Pendente/Concluída), Macro Etapa, Subetapa, Prioridade da Etapa, Responsável da Etapa, Data Início, Data Programada, **Dt Replanejada** e Data de Entrega.
   - Condição **De**: *Qualquer valor*, *(Vazio / Não preenchido)* ou valor específico existente nas configurações/banco.
   - Ação **Para**: novo valor ou limpeza do campo (vazio).
 - **Simulação prévia obrigatória**: lista quantas alterações e atividades serão impactadas (exibindo até 40 pré-visualizações `de → para`) antes de liberar o botão de confirmação em lote único (`writeBatch`).
@@ -128,9 +128,9 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
 - **Coluna lateral redimensionável** (180 px a 800 px, persistida em `localStorage`) e barra de rolagem horizontal superior sincronizada com cabeçalho e grade.
 
 ### 1.9 Relatório Executivo de Etapas Fora do Prazo
-- Consolida automaticamente todas as **etapas vencidas** (com contagem exata de dias de atraso) e **etapas sem data programada** (ou com data inválida), incluindo Pendências com prazo vencido ou ausente.
-- Exibe resumo com total de apontamentos e **média de dias de atraso**.
-- Cards detalhados com link direto para a Modal de Detalhes da atividade, botão para aplicar o filtro *Fora do Prazo* na tabela e **exportação dedicada para Excel** (`Relatorio_Etapas_Atrasadas_YYYY-MM-DD.xlsx`).
+- Consolida automaticamente todas as **etapas replanejadas (`Dt Replanejada` preenchida)**, **etapas vencidas** (com contagem exata de dias de atraso) e **etapas sem data programada** (ou com data inválida), incluindo Pendências com prazo vencido ou ausente.
+- Exibe resumo com total de apontamentos, **média de dias de atraso** e contagem de etapas replanejadas/sem data.
+- Cards detalhados com selos de atraso/replanejamento, link direto para a Modal de Detalhes da atividade, botão para aplicar o filtro *Fora do Prazo* na tabela e **exportação dedicada para Excel** (`Relatorio_Etapas_Atrasadas_YYYY-MM-DD.xlsx`) incluindo as colunas `Replanejada` e `Dt_Replanejada`.
 
 ### 1.10 Visão Executiva de Portfólio e Exportação em PDF
 - **Tela de Seleção de Escopo**:
@@ -148,10 +148,10 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
 
 ### 1.11 Importação e Exportação Excel (`.xlsx`)
 - **Exportação Filtrada da Tabela (`Atividades_BRG_YYYY-MM-DD.xlsx`)**:
-  - Respeita todos os filtros ativos na tabela e permite configurar via modal exatamente quais colunas de **Atividade** (19 opções) e de **Etapas** (11 opções) compõem a planilha, com persistência das preferências em `localStorage` e botão *Restaurar Padrão*.
+  - Respeita todos os filtros ativos na tabela e permite configurar via modal exatamente quais colunas de **Atividade** (19 opções) e de **Etapas** (12 opções, incluindo **Dt Replanejada**) compõem a planilha, com persistência das preferências em `localStorage` e botão *Restaurar Padrão*.
 - **Backup Completo em 3 Abas (`Projetos_BRG_Backup.xlsx`)**:
-  - `tb_Atividades` (27 colunas, incluindo `Tipo` e `Projeto_Vinculado_ID`);
-  - `tb_Detalhes_ID` (28 colunas, incluindo `Trilha_Etapas_Ciclo` e `Checklist_Pendencia` serializados em JSON);
+  - `tb_Atividades` (28 colunas, incluindo `Tipo`, `Projeto_Vinculado_ID` e `Dt_Replanejada`);
+  - `tb_Detalhes_ID` (29 colunas, incluindo `Dt_Replanejada`, `Trilha_Etapas_Ciclo` e `Checklist_Pendencia` serializados em JSON);
   - `tb_Configuracoes` (todos os parâmetros, listas e pesos).
 - **Importação de `.xlsx` para o Firebase**:
   - Leitura via **File System Access API** com fallback automático para `<input type="file">`, reconhecimento de nomes de colunas legados, sanitização e carga em lote no Firestore.
@@ -247,7 +247,7 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
   - Informar uma `dataEntrega` marca automaticamente `concluida = true`.
   - Desmarcar conclusão na Edição Rápida de Etapa ou na Atualização em Massa limpa `dataEntrega`.
 - **`RN-16` — Propagação da etapa ativa para campos resumo do Projeto**:
-  - Ao salvar um Projeto com `etapasCiclo`, os campos de resumo (`etapa`, `etapaDataInicio`, `etapaInicio`, `etapaFim`, `etapaObs`) recebem automaticamente os dados da etapa ativa (primeira não concluída, ou última se todas concluídas).
+  - Ao salvar um Projeto com `etapasCiclo` (ou editar etapas individualmente / em massa), os campos de resumo (`etapa`, `etapaDataInicio`, `etapaInicio`, `etapaReplanejada`, `etapaFim`, `etapaObs`) recebem automaticamente os dados da etapa ativa (primeira não concluída, ou última se todas concluídas).
 
 ---
 
@@ -308,14 +308,15 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
 - **`RN-29` — Etapas excluídas do controle de atrasos**:
   - Etapas concluídas (`concluida === true`, `dataEntrega` preenchida, ou `etapa.status` contendo `conclu`/`finaliz`) não geram apontamento.
   - Etapas sob impedimento ou exceção — cujo `status`, `nome` ou `titulo` contenha **`impediment`**, **`backlog`** ou **`cancel`** — são ignoradas.
-- **`RN-30` — Condições de apontamento (Projetos e Pendências)**:
+- **`RN-30` — Condições de apontamento (Projetos, Etapas Replanejadas e Pendências)**:
   - Em **Projetos**, avalia-se cada etapa da `etapasCiclo` (ou a etapa única legada). Em **Pendências**, avalia-se uma etapa virtual `'Pendência'` usando `prazo` como data programada e `conclusao` como entrega.
-  - Gera apontamento quando ocorrer **uma das duas condições**:
-    1. **Sem Data Programada**: data programada vazia ou inválida → marcada como `semData = true` (`diasAtraso = 0`).
-    2. **Vencida (D+1)**: `dataProgramada < hoje (00:00:00)` → calcula `diasAtraso = Math.max(1, Math.floor((hoje - dataProgramada) / 86400000))`.
+  - Gera apontamento quando ocorrer **uma das três condições**:
+    1. **Dt Replanejada preenchida (`replanejada = true`)**: **sempre consta como atraso**, mesmo sendo replanejada para uma data futura. Se a Data Programada original já venceu (`dataProgramada < hoje`), contabiliza `diasAtraso` a partir da Data Programada original (ou da própria Dt Replanejada, se também vencida); se ainda não venceu, entra no relatório e no KPI como **`Replanejada (Em Atraso)`**.
+    2. **Sem Data Programada**: data programada vazia ou inválida → marcada como `semData = true` (`diasAtraso = 0`).
+    3. **Vencida (D+1)**: `dataProgramada < hoje (00:00:00)` → calcula `diasAtraso = Math.max(1, Math.floor((hoje - dataProgramada) / 86400000))`.
 - **`RN-31` — Ordenação e média de atraso**:
-  - O relatório ordena primeiro as etapas com atraso vencido (da maior para a menor quantidade de dias) e por último as etapas sem data programada.
-  - A **média de atraso (em dias)** considera exclusivamente os itens vencidos (`!semData && diasAtraso > 0`).
+  - O relatório ordena primeiro as etapas com atraso vencido (`diasAtraso > 0`, do maior para o menor atraso, priorizando replanejadas em empate), em seguida as etapas replanejadas antes do vencimento original e por último as etapas sem data programada.
+  - A **média de atraso (em dias)** considera exclusivamente os itens vencidos (`diasAtraso > 0`), exibindo à parte o total de etapas replanejadas e sem data programada.
 
 ---
 
@@ -333,7 +334,7 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
   - Exige ao menos **1 coluna de Atividade (Master)** selecionada; colunas de Etapas são opcionais.
   - Para **Projetos** com colunas de etapas selecionadas, exporta **1 linha por etapa** (repetindo as colunas da atividade e prefixando colunas da etapa com `[Etapa]`).
   - Para **Pendências** (ou quando nenhuma coluna de etapa é marcada), exporta **1 linha única** com as colunas de etapa em branco.
-  - Na exportação, a prioridade é abreviada para o código (`P0`, `P1`, `P2`, `P3`). O schema salvo em `localStorage` possui migração automática (`v2`) para incluir colunas recém-introduzidas (`tipo`, `cadeiaValor`, `area`, `etapa`, `subetapa`).
+  - Na exportação, a prioridade é abreviada para o código (`P0`, `P1`, `P2`, `P3`), e etapas não concluídas com `Dt Replanejada` preenchida são exportadas com situação **`Replanejada (Atraso)`**. O schema salvo em `localStorage` possui migração automática (`v3`) para incluir colunas recém-introduzidas (`tipo`, `cadeiaValor`, `area`, `etapa`, `subetapa`, `dataReplanejada`).
 
 ---
 
@@ -371,7 +372,7 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
   - Quando a vigência ultrapassa o início ou o fim dos anos exibidos, aplicam-se os indicadores visuais de *carry-over* (`◀` e `▶ anoFim`). Quando `anoIni !== anoFim`, exibe o selo **`Virada de Ano`**.
 - **`RN-43` — Cores e sub-linhas de etapas**:
   - Cores das barras por status: `Bloqueado` (vermelho), `Concluído` (verde), `Em Andamento` (azul), `Em Revisão` (roxo), `Cancelado` (cinza riscado/opaco), demais (cinza).
-  - Sub-linhas das etapas usam `dataProgramada || dataInicio || inicioProjeto` até `dataEntrega` (se concluída) ou o próprio mês programado; etapas concluídas sempre ficam verdes.
+  - Sub-linhas das etapas usam `dataProgramada || dataInicio || inicioProjeto` até `dataEntrega` (se concluída), `dataReplanejada` (se replanejada em aberto — destacando a barra em vermelho com selo `Replan.`) ou o próprio mês programado; etapas concluídas sempre ficam verdes.
 
 ---
 
@@ -405,7 +406,7 @@ Aplicação web em **JavaScript (Vanilla JS)** integrada ao **Firebase (Authenti
 - **`RN-49` — Regra de Próximos Passos**:
   - Considera atividades não concluídas (`status !== 'Concluído' && progresso !== 100`).
   - Data de corte para classificar atraso = `filtroDataFimExec` (se preenchido) ou **hoje (`00:00`)**.
-  - Avalia a data programada da primeira etapa pendente (fallback: `prazo || etapaInicio`): itens com data anterior à data de corte são classificados como **Atrasados** (ordenados do mais antigo ao mais recente) e exibidos antes dos **Regulares** (ordenados pelos mais próximos de vencer), exibindo os **4 principais**.
+  - Avalia a data programada e a **Dt Replanejada** da primeira etapa pendente (fallback: `prazo || etapaInicio`): itens com `Dt Replanejada` preenchida ou com data programada anterior à data de corte são classificados como **Atrasados** (ordenados do mais antigo ao mais recente) e exibidos antes dos **Regulares** (ordenados pelos mais próximos de vencer), exibindo os **4 principais**.
   - O responsável do item prioriza o responsável da etapa pendente → responsável da atividade (exceto `'Não Atribuído'`) → desenvolvedor → `'Não informado'`.
 - **`RN-50` — Riscos automáticos, manuais e textos customizados**:
   - A inclusão automática de atrasos como riscos vem **desmarcada por padrão** ao abrir a modal; quando marcada, deduplica por título da iniciativa e atribui impacto **`Alto`** para atividades `P0` e **`Médio`** para as demais.
